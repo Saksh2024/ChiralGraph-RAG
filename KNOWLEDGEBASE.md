@@ -67,12 +67,19 @@ $$R + L \rightleftharpoons RL$$
 
 | Compound | $(R)$-Enantiomer Profile | $(S)$-Enantiomer Profile | Biophysical & Clinical Mechanism |
 | :--- | :--- | :--- | :--- |
-| **Thalidomide** | Potent sedative & anti-emetic ($K_d \approx 250\text{ nM}$) | Teratogen causing phocomelia (limb malformations) | $(S)$-enantiomer binds Cereblon ($CRBN$), initiating E3 ubiquitin ligase recruitment and degradation of transcription factor SALL4. Enantiomers undergo rapid spontaneous racemization *in vivo* via keto-enol tautomerism ($\tau_{1/2} \approx 4-5\text{ h}$). |
-| **Citalopram / Escitalopram** | Counteracts therapeutic effect; mild cardiotoxicity | Pure active antidepressant ($100\times$ higher SERT affinity) | $(S)$-citalopram (Escitalopram) binds the primary orthosteric site ($S_1$) of SERT. $(R)$-citalopram binds an allosteric secondary site ($S_2$), altering $S_1$ conformation and accelerating dissociation of $(S)$-citalopram. |
-| **Ofloxacin / Levofloxacin** | Inactive isomer; increases metabolic & renal excretion load | $128\times$ higher bactericidal activity | $(S)$-form (Levofloxacin) fits sterically into the cleavage complex of bacterial DNA Gyrase (GyrA) and Topoisomerase IV without steric clash. |
-| **Ketamine / Esketamine** | Low NMDA affinity; rapid clearance; non-dissociative | $4\times$ higher affinity for phencyclidine binding site on NMDA receptor | $(S)$-ketamine produces potent anesthetic and rapid antidepressant action with half the hypnotic dose and reduced psychotomimetic emergence delirium. |
+| **Thalidomide** | Weaker CRBN binder: ITC $K_d = 20\ \mu\text{M}$ (Mori 2018) | Tighter CRBN binder ($K_d = 3.5\ \mu\text{M}$); greater teratogenic effect on zebrafish fins | CRBN binding leads to ubiquitination and degradation of neosubstrates including SALL4, linked to limb defects (Belair 2020). Enantiomers interconvert in vivo, so isomer-specific effects are hard to separate clinically. |
+| **Citalopram / Escitalopram** | About 30-fold weaker at human SERT (Owens 2001) | $K_i = 1.1\text{ nM}$ at human SERT | Racemic citalopram blocks hERG with $\text{IC}_{50} = 3.97\ \mu\text{M}$; escitalopram $2.6\ \mu\text{M}$ (Chae 2014). No checked source gives a separate $(R)$ hERG value. |
+| **Ofloxacin / Levofloxacin** | $\text{IC}_{50} = 7.24\ \mu\text{g/mL}$ on $E.\ coli$ gyrase | $0.78\ \mu\text{g/mL}$ (about 9-fold more potent; Imamura 1987) | $(S)$-ofloxacin is levofloxacin. |
+| **Ketamine / Esketamine** | $K_i = 1.4\ \mu\text{M}$ ($[^3H]$MK-801, rat) | $K_i = 0.3\ \mu\text{M}$, about 5-fold higher affinity (Ebert 1997) | NMDA channel binding. |
+| **Cetirizine / Levocetirizine** | Levocetirizine $K_i = 3\text{ nM}$ at human H1 | $(S)$-cetirizine $K_i = 100\text{ nM}$ (Gillard 2002) | $[^3H]$mepyramine competition. |
+| **Methadone** | $K_i = 7.5\text{ nM}$ at the mu-opioid receptor (rat brain) | $K_i = 60.5\text{ nM}$ (Levinstein 2024) | $(S)$-methadone blocked hERG 3.5-fold more potently than $(R)$ (Eap 2007). |
+| **Baclofen** | $\text{IC}_{50} = 0.04\ \mu\text{M}$ for GABA-B binding | $33\ \mu\text{M}$ (Bowery et al.) | The $(R)$-enantiomer is the active one. |
+| **Tramadol** | $(+)$/(1R,2R): $K_i = 1.33\ \mu\text{M}$ at the mu receptor | $(-)$/(1S,2S): $24.8\ \mu\text{M}$ (Raffa 1993) | Parent-drug mu affinity is low; the opioid effect is mostly attributed to the metabolite. |
+| **Ropivacaine** | $\text{IC}_{50} = 6.39\ \mu\text{M}$ at Nav1.5 | $4.59\ \mu\text{M}$ (Wang 2026) | Only about 1.4-fold apart. |
 | **Verapamil** | $1/10$ to $1/20$ calcium channel affinity; rapid CYP clearance | Potent L-type calcium channel blocker | $(S)$-enantiomer exerts strong negative inotropy and dromotropy; $(R)$-isomer is cleared faster on first-pass hepatic metabolism by CYP3A4. |
 | **Ibuprofen** | Inactive at COX-1/COX-2 enzymes *in vitro* | Active anti-inflammatory agent inhibiting COX-1/COX-2 | Body expresses chiral invertase (2-arylpropionyl-CoA epimerase) that enzymatically converts $(R)$-ibuprofen into active $(S)$-ibuprofen *in vivo*. |
+
+*The first nine rows are sourced as cited and match the benchmark. The Verapamil and Ibuprofen rows are textbook summaries that were not re-checked against primary sources.*
 
 ### 2.3 Off-Target Liabilities
 

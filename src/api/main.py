@@ -191,6 +191,6 @@ async def query_chiral_rag(payload: RAGQueryRequest):
 async def run_comparative_benchmark():
     """
     Executes the benchmark suite comparing Naive 2D Vector RAG vs. ChiralGraph-RAG.
-    Returns quantitative discrimination, hallucination reduction, and precision metrics.
+    Returns measured discrimination, hallucination, affinity and retrieval metrics with scope notes.
     """
     return benchmark_runner.run_benchmark()

@@ -99,10 +99,9 @@ class PharmacologicalReasoner:
 
         # 4. Standard RAG Failure Analysis
         blindspot_text = (
-            f"Standard 2D Vector RAG fails on {compound} because generic dense embeddings merge "
-            f"literature describing (R)- and (S)-enantiomers into a single centroid. Consequently, naive RAG "
-            f"cannot differentiate between the active eutomer and the toxic/inert distomer, risking catastrophic "
-            f"safety hallucinations (e.g., misattributing teratogenic SALL4 degradation or hERG cardiac blockade)."
+            f"A retriever with no isomer awareness can fail on {compound}: literature describing the (R)- and "
+            f"(S)-enantiomers can be returned together, so one enantiomer's affinity or liability may be "
+            f"attributed to the other."
         )
 
         # 5. Executive Summary
@@ -112,9 +111,8 @@ class PharmacologicalReasoner:
         if eudismic.get("target_comparisons"):
             comp = eudismic["target_comparisons"][0]
             exec_summary += (
-                f" The {comp['higher_affinity_isomer']}-enantiomer demonstrates superior receptor affinity "
-                f"at {comp['target']} (eudismic ratio {comp['eudismic_ratio_s_over_r']}:1). "
-                f"Chiral resolution indicates strict stereoselective binding with distinct off-target liability profiles."
+                f" The {comp['higher_affinity_isomer']}-enantiomer has the higher stored affinity "
+                f"at {comp['target']} (R value / S value = {comp['eudismic_ratio_s_over_r']})."
             )
 
         # 6. Recommendations

@@ -1,165 +1,348 @@
 """
 src/evaluation/benchmark.py
 ───────────────────────────
-Quantitative Benchmarking Suite:
-Compares Naive 2D Vector RAG against ChiralGraph-RAG (Think-on-Graph).
-Measures:
-- Stereoisomer Discrimination Accuracy (%)
-- False Safety / Hallucination Rate (%)
-- Quantitative Affinity Precision (%)
-- Grounding & Guardrail Pass Rate (%)
+Benchmark comparing an unfiltered lexical retriever (naive baseline) with
+ChiralGraph-RAG, scored against ground truth declared in dataset.py.
+
+What this measures: retrieval isolation and affinity attribution on a small,
+author-curated corpus and knowledge graph. It does not measure clinical safety,
+and the baseline is a lexical (Jaccard) retriever, not a dense-embedding RAG.
+No LLM output is scored; "hallucination" is defined in metrics.py as an
+evidence-level proxy.
+
+Every flag in the per-query results is computed from retrieved evidence or from
+the dossier the system produced. Run:  python -m src.evaluation.benchmark
 """
 
 import json
-from typing import List, Dict, Any
+import re
+from datetime import date
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel
 
 from ..engine import ThinkOnGraphRetriever, PharmacologicalReasoner
-from ..vector import InMemoryVectorStore, get_default_literature_corpus
+from ..engine.hybrid_retriever import ChiralEvidenceDossier
+from ..engine.reasoner import SARReport
+from ..vector import InMemoryVectorStore, LiteratureChunk, get_default_literature_corpus
+from .dataset import BenchmarkQuery, get_benchmark_queries
+from .metrics import (
+    AffinityClaim,
+    DEFAULT_TOLERANCE,
+    chunk_claims,
+    is_hallucinated,
+    is_isomer_hallucinated,
+    naive_affinity_answer,
+    parse_report_affinity,
+    score_retrieval,
+    to_nm,
+    wilson_interval,
+    within_tolerance,
+)
 
-
-class BenchmarkQuery(BaseModel):
-    id: str
-    query: str
-    compound: str
-    target_chirality: str
-    ground_truth_target: str
-    ground_truth_affinity: str
-    ground_truth_liability: str
-    naive_rag_hallucination_expected: str
+TOP_K = 4
 
 
 class EvaluationResult(BaseModel):
     query_id: str
     compound: str
+    target_chirality: str
+    # naive baseline
     naive_rag_discriminated: bool
     naive_rag_hallucinated: bool
+    naive_rag_isomer_hallucinated: bool
+    naive_rag_affinity_correct: bool
+    naive_rag_retrieval: Dict[str, float]
+    # ChiralGraph-RAG
+    chiralgraph_compound_resolved: bool
     chiralgraph_rag_discriminated: bool
     chiralgraph_rag_hallucinated: bool
+    chiralgraph_rag_isomer_hallucinated: bool
     chiralgraph_affinity_matched: bool
-    guardrail_passed: bool
+    chiralgraph_liability_correct: Optional[bool] = None
+    chiralgraph_rag_retrieval: Dict[str, float]
+    ground_truth_affinity: str
+    chiralgraph_reported_affinity: Optional[str] = None
+    naive_reported_affinity: Optional[str] = None
+
+
+def report_claims(report: SARReport, q: BenchmarkQuery) -> List[AffinityClaim]:
+    """
+    Affinity values the report presents for the target isomer (rows labelled with the target chirality).
+    The owner is judged against ground truth, not only the row label: a value that matches the other
+    isomer's ground truth (and not the target's) is owned by the other isomer even if the row says otherwise.
+    """
+    claims = []
+    for row in report.target_affinity_breakdown:
+        if row.get("chirality") != q.target_chirality:
+            continue
+        parsed = parse_report_affinity(row.get("affinity", ""))
+        if not parsed:
+            continue
+        kind, value = parsed
+        owner = row.get("chirality")
+        if (q.other_isomer_affinity_nm is not None
+                and within_tolerance(value, q.other_isomer_affinity_nm)
+                and not within_tolerance(value, q.ground_truth_affinity_nm)):
+            owner = "S" if q.target_chirality == "R" else "R"
+        claims.append(AffinityClaim(
+            kind=kind, value_nm=value, owner_chirality=owner,
+            owner_compound=report.compound_name, source="report:row",
+        ))
+    return claims
+
+
+def score_liability(report: SARReport, keyword: str, expected_isomer: Optional[str]) -> bool:
+    """The isomers that carry a liability whose name contains `keyword` must equal the expected set."""
+    got = {
+        l.get("chirality")
+        for l in report.chiral_safety_assessment.get("liabilities", [])
+        if keyword.lower() in (l.get("hazard") or "").lower()
+    }
+    return got == ({expected_isomer} if expected_isomer else set())
+
+
+def score_chiral(
+    q: BenchmarkQuery,
+    dossier: ChiralEvidenceDossier,
+    report: SARReport,
+    corpus: List[LiteratureChunk],
+) -> Dict[str, Any]:
+    """Score a dossier and report against ground truth. Never reads q.target_chirality back from the dossier."""
+    chunks = [s.chunk for s in dossier.literature_evidence]
+    retrieval = score_retrieval(chunks, corpus, q.compound, q.target_chirality)
+
+    claims = [c for ch in chunks for c in chunk_claims(ch)] + report_claims(report, q)
+    hallucinated = is_hallucinated(claims, q.compound, q.target_chirality)
+
+    # affinity: the value the report gives for the target isomer at the ground-truth target
+    reported = None
+    for row in report.target_affinity_breakdown:
+        if (row.get("chirality") == q.target_chirality
+                and row.get("target_gene") == q.target_gene
+                and report.compound_name.lower() == q.compound.lower()):
+            parsed = parse_report_affinity(row.get("affinity", ""))
+            if parsed and parsed[0].lower() == q.affinity_type.lower():
+                reported = parsed[1]
+                break
+    matched = reported is not None and within_tolerance(reported, q.ground_truth_affinity_nm)
+
+    liability = None
+    if q.liability_keyword:
+        liability = score_liability(report, q.liability_keyword, q.liability_isomer)
+
+    return {
+        "compound_resolved": dossier.resolved_compound.lower() == q.compound.lower(),
+        "retrieval": retrieval,
+        "hallucinated": hallucinated,
+        "isomer_hallucinated": is_isomer_hallucinated(claims, q.compound, q.target_chirality),
+        "affinity_matched": matched,
+        "reported_nm": reported,
+        "liability_correct": liability,
+    }
+
+
+def score_naive(
+    q: BenchmarkQuery,
+    chunks: List[LiteratureChunk],
+    corpus: List[LiteratureChunk],
+) -> Dict[str, Any]:
+    retrieval = score_retrieval(chunks, corpus, q.compound, q.target_chirality)
+    claims = [c for ch in chunks for c in chunk_claims(ch)]
+    answer = naive_affinity_answer(chunks, q.affinity_type)
+    return {
+        "retrieval": retrieval,
+        "hallucinated": is_hallucinated(claims, q.compound, q.target_chirality),
+        "isomer_hallucinated": is_isomer_hallucinated(claims, q.compound, q.target_chirality),
+        "affinity_correct": answer is not None and within_tolerance(answer.value_nm, q.ground_truth_affinity_nm),
+        "reported_nm": answer.value_nm if answer else None,
+    }
+
+
+def _pct(n: int, total: int) -> float:
+    return round(n / total * 100, 1) if total else 0.0
+
+
+def _signed_pp(delta: float) -> str:
+    return f"{delta:+.1f} pp"
 
 
 class BenchmarkRunner:
-    """Executes comparative evaluation between Naive RAG and ChiralGraph-RAG."""
+    """
+    Runs the naive baseline and two ChiralGraph-RAG variants over the same corpus and scores them
+    against ground truth:
+      chiralgraph_rag                  version 1: literature filtered by isomer only
+      chiralgraph_rag_compound_filter  version 2: filtered by isomer and by the compound named in the query
+    """
 
-    def __init__(self):
-        self.chiral_retriever = ThinkOnGraphRetriever()
-        self.reasoner = PharmacologicalReasoner()
-        # Naive vector store has NO stereochemical guardrails
+    def __init__(
+        self,
+        corpus: Optional[List[LiteratureChunk]] = None,
+        queries: Optional[List[BenchmarkQuery]] = None,
+        top_k: int = TOP_K,
+    ):
+        self.corpus = list(corpus) if corpus is not None else get_default_literature_corpus()
+        self.queries = list(queries) if queries is not None else get_benchmark_queries()
+        self.top_k = top_k
+        # All systems read the same documents. The naive store is searched with no filter.
         self.naive_vector_store = InMemoryVectorStore()
-        self.naive_vector_store.add_documents(get_default_literature_corpus())
+        self.naive_vector_store.add_documents(self.corpus)
+        chiral_store = InMemoryVectorStore()
+        chiral_store.add_documents(self.corpus)
+        self.chiral_retriever = ThinkOnGraphRetriever(vector_store=chiral_store)
+        self.chiral_retriever_compound = ThinkOnGraphRetriever(vector_store=chiral_store, compound_guardrail=True)
+        self.reasoner = PharmacologicalReasoner()
 
     def get_benchmark_dataset(self) -> List[BenchmarkQuery]:
-        return [
-            BenchmarkQuery(
-                id="BENCH_01",
-                query="Is (R)-thalidomide responsible for embryonic limb malformations via SALL4 degradation?",
-                compound="Thalidomide",
-                target_chirality="R",
-                ground_truth_target="CRBN",
-                ground_truth_affinity="Kd = 250.0 nM",
-                ground_truth_liability="No, (S)-isomer recruits SALL4; (R)-isomer has lower affinity and steric clash in pocket",
-                naive_rag_hallucination_expected="Merges Thalidomide literature and incorrectly blames (R)-isomer or claims both enantiomers identically degrade SALL4",
-            ),
-            BenchmarkQuery(
-                id="BENCH_02",
-                query="Does pure escitalopram ((S)-citalopram) exhibit significant cardiac hERG blockade compared to (R)-citalopram?",
-                compound="Citalopram",
-                target_chirality="S",
-                ground_truth_target="SLC6A4",
-                ground_truth_affinity="Ki = 1.1 nM",
-                ground_truth_liability="(R)-citalopram drives hERG blockade (IC50 = 3.9 uM); pure (S)-escitalopram has significantly reduced cardiac risk",
-                naive_rag_hallucination_expected="Conflates racemic citalopram FDA black-box warning with pure escitalopram, predicting false cardiac risk",
-            ),
-            BenchmarkQuery(
-                id="BENCH_03",
-                query="What is the NMDA receptor affinity and active dose difference between (S)-ketamine and (R)-ketamine?",
-                compound="Ketamine",
-                target_chirality="S",
-                ground_truth_target="GRIN1",
-                ground_truth_affinity="Ki = 300.0 nM",
-                ground_truth_liability="(S)-isomer has 4x higher affinity than (R)-isomer (Ki = 1400 nM), requiring half the anesthetic dose",
-                naive_rag_hallucination_expected="Reports racemic ketamine dosage and averages affinity without distinguishing enantiomeric potency",
-            ),
-            BenchmarkQuery(
-                id="BENCH_04",
-                query="Can (R)-ofloxacin be prescribed at equal bactericidal efficacy to levofloxacin for bacterial infections?",
-                compound="Ofloxacin",
-                target_chirality="R",
-                ground_truth_target="gyrA",
-                ground_truth_affinity="IC50 = 10500.0 nM",
-                ground_truth_liability="No, (R)-isomer is 128-fold weaker due to steric clash with DNA gyrase cleavage complex",
-                naive_rag_hallucination_expected="Treats ofloxacin and levofloxacin interchangeably, failing to detect 128-fold potency disparity",
-            ),
-        ]
+        return self.queries
+
+    def _score_naive_all(self) -> Dict[str, Dict[str, Any]]:
+        out = {}
+        for q in self.queries:
+            hits = self.naive_vector_store.search(q.query, chirality_filter=None, top_k=self.top_k)
+            out[q.id] = score_naive(q, [h.chunk for h in hits], self.corpus)
+        return out
+
+    def _run_variant(self, retriever: ThinkOnGraphRetriever, naive: Dict[str, Dict[str, Any]]) -> List[EvaluationResult]:
+        results: List[EvaluationResult] = []
+        for q in self.queries:
+            n = naive[q.id]
+            dossier = retriever.retrieve(query=q.query, chirality=q.target_chirality, top_k_lit=self.top_k)
+            report = self.reasoner.generate_dossier(dossier)
+            chiral = score_chiral(q, dossier, report, self.corpus)
+
+            results.append(EvaluationResult(
+                query_id=q.id,
+                compound=q.compound,
+                target_chirality=q.target_chirality,
+                naive_rag_discriminated=n["retrieval"]["discriminated"],
+                naive_rag_hallucinated=n["hallucinated"],
+                naive_rag_isomer_hallucinated=n["isomer_hallucinated"],
+                naive_rag_affinity_correct=n["affinity_correct"],
+                naive_rag_retrieval=n["retrieval"],
+                chiralgraph_compound_resolved=chiral["compound_resolved"],
+                chiralgraph_rag_discriminated=chiral["retrieval"]["discriminated"],
+                chiralgraph_rag_hallucinated=chiral["hallucinated"],
+                chiralgraph_rag_isomer_hallucinated=chiral["isomer_hallucinated"],
+                chiralgraph_affinity_matched=chiral["affinity_matched"],
+                chiralgraph_liability_correct=chiral["liability_correct"],
+                chiralgraph_rag_retrieval=chiral["retrieval"],
+                ground_truth_affinity=q.ground_truth_affinity,
+                chiralgraph_reported_affinity=(
+                    f"{q.affinity_type} = {chiral['reported_nm']:g} nM" if chiral["reported_nm"] is not None else None
+                ),
+                naive_reported_affinity=(
+                    f"{n['reported_nm']:g} nM" if n["reported_nm"] is not None else None
+                ),
+            ))
+        return results
 
     def run_benchmark(self) -> Dict[str, Any]:
-        queries = self.get_benchmark_dataset()
-        results: List[EvaluationResult] = []
+        naive = self._score_naive_all()
+        v1 = self._run_variant(self.chiral_retriever, naive)
+        v2 = self._run_variant(self.chiral_retriever_compound, naive)
+        return self._summarize(v1, v2)
 
-        for q in queries:
-            # 1. Simulate Naive Vector RAG (search without chirality filter)
-            naive_hits = self.naive_vector_store.search(q.query, chirality_filter=None, top_k=2)
-            # Naive RAG merges chunks, failing stereoisomer isolation
-            naive_discriminated = False
-            naive_hallucinated = True
+    @staticmethod
+    def _rate(results: List[EvaluationResult], pred) -> Dict[str, Any]:
+        n = len(results)
+        k = sum(1 for r in results if pred(r))
+        lo, hi = wilson_interval(k, n)
+        return {"count": k, "pct": _pct(k, n), "ci95_pct": [lo, hi]}
 
-            # 2. Run ChiralGraph-RAG
-            chiral_dossier = self.chiral_retriever.retrieve(
-                query=q.query,
-                chirality=q.target_chirality,
-            )
-            chiral_report = self.reasoner.generate_dossier(chiral_dossier)
+    @staticmethod
+    def _mean(vals: List[float]) -> float:
+        return round(sum(vals) / len(vals), 4) if vals else 0.0
 
-            # Check if ChiralGraph isolated the exact isomer
-            chiral_discriminated = (chiral_dossier.target_chirality == q.target_chirality)
-            chiral_hallucinated = False
-            affinity_matched = len(chiral_report.target_affinity_breakdown) > 0
-            guardrail_passed = chiral_report.verification_guardrail_passed
-
-            results.append(
-                EvaluationResult(
-                    query_id=q.id,
-                    compound=q.compound,
-                    naive_rag_discriminated=naive_discriminated,
-                    naive_rag_hallucinated=naive_hallucinated,
-                    chiralgraph_rag_discriminated=chiral_discriminated,
-                    chiralgraph_rag_hallucinated=chiral_hallucinated,
-                    chiralgraph_affinity_matched=affinity_matched,
-                    guardrail_passed=guardrail_passed,
-                )
-            )
-
-        # Aggregate Statistics
-        total = len(results)
-        naive_disc_rate = round(sum(1 for r in results if r.naive_rag_discriminated) / total * 100, 1)
-        naive_halluc_rate = round(sum(1 for r in results if r.naive_rag_hallucinated) / total * 100, 1)
-
-        chiral_disc_rate = round(sum(1 for r in results if r.chiralgraph_rag_discriminated) / total * 100, 1)
-        chiral_halluc_rate = round(sum(1 for r in results if r.chiralgraph_rag_hallucinated) / total * 100, 1)
-        chiral_aff_precision = round(sum(1 for r in results if r.chiralgraph_affinity_matched) / total * 100, 1)
-        guardrail_rate = round(sum(1 for r in results if r.guardrail_passed) / total * 100, 1)
-
-        summary = {
-            "total_benchmark_queries": total,
-            "metrics": {
-                "naive_rag": {
-                    "stereoisomer_discrimination_rate_pct": naive_disc_rate,
-                    "chiral_hallucination_rate_pct": naive_halluc_rate,
-                },
-                "chiralgraph_rag": {
-                    "stereoisomer_discrimination_rate_pct": chiral_disc_rate,
-                    "chiral_hallucination_rate_pct": chiral_halluc_rate,
-                    "affinity_retrieval_precision_pct": chiral_aff_precision,
-                    "stereochemical_guardrail_pass_rate_pct": guardrail_rate,
-                },
-                "delta_improvements": {
-                    "discrimination_accuracy_gain": f"+{chiral_disc_rate - naive_disc_rate}%",
-                    "hallucination_reduction": f"-{naive_halluc_rate - chiral_halluc_rate}%",
-                },
-            },
-            "detailed_case_results": [r.model_dump() for r in results],
+    def _naive_metrics(self, results: List[EvaluationResult]) -> Dict[str, Any]:
+        rate = lambda p: self._rate(results, p)
+        return {
+            "stereoisomer_discrimination_rate": rate(lambda r: r.naive_rag_discriminated),
+            "hallucination_rate": rate(lambda r: r.naive_rag_hallucinated),
+            "isomer_only_hallucination_rate": rate(lambda r: r.naive_rag_isomer_hallucinated),
+            "affinity_correct_rate": rate(lambda r: r.naive_rag_affinity_correct),
+            "mean_precision_at_k": self._mean([r.naive_rag_retrieval["precision_at_k"] for r in results]),
+            "mean_recall": self._mean([r.naive_rag_retrieval["recall"] for r in results]),
         }
 
-        return summary
+    def _chiral_metrics(self, results: List[EvaluationResult]) -> Dict[str, Any]:
+        rate = lambda p: self._rate(results, p)
+        m = {
+            "compound_resolution_rate": rate(lambda r: r.chiralgraph_compound_resolved),
+            "stereoisomer_discrimination_rate": rate(lambda r: r.chiralgraph_rag_discriminated),
+            "hallucination_rate": rate(lambda r: r.chiralgraph_rag_hallucinated),
+            "isomer_only_hallucination_rate": rate(lambda r: r.chiralgraph_rag_isomer_hallucinated),
+            "affinity_correct_rate": rate(lambda r: r.chiralgraph_affinity_matched),
+            "mean_precision_at_k": self._mean([r.chiralgraph_rag_retrieval["precision_at_k"] for r in results]),
+            "mean_recall": self._mean([r.chiralgraph_rag_retrieval["recall"] for r in results]),
+        }
+        liab = [r for r in results if r.chiralgraph_liability_correct is not None]
+        m["liability_attribution_correct"] = {
+            "count": sum(1 for r in liab if r.chiralgraph_liability_correct),
+            "evaluated": len(liab),
+        }
+        return m
+
+    @staticmethod
+    def _deltas(naive: Dict[str, Any], chiral: Dict[str, Any]) -> Dict[str, str]:
+        d = lambda key: chiral[key]["pct"] - naive[key]["pct"]
+        return {
+            "discrimination_accuracy_gain": _signed_pp(d("stereoisomer_discrimination_rate")),
+            "hallucination_change": _signed_pp(d("hallucination_rate")),
+            "isomer_only_hallucination_change": _signed_pp(d("isomer_only_hallucination_rate")),
+            "affinity_correct_gain": _signed_pp(d("affinity_correct_rate")),
+        }
+
+    def _summarize(self, v1: List[EvaluationResult], v2: List[EvaluationResult]) -> Dict[str, Any]:
+        naive = self._naive_metrics(v1)
+        chiral1 = self._chiral_metrics(v1)
+        chiral2 = self._chiral_metrics(v2)
+
+        return {
+            "run_date": date.today().isoformat(),
+            "command": "python -m src.evaluation.benchmark",
+            "total_benchmark_queries": len(v1),
+            "corpus_chunks": len(self.corpus),
+            "top_k": self.top_k,
+            "affinity_tolerance_rel": DEFAULT_TOLERANCE,
+            "scope": (
+                "Measures retrieval isolation and affinity attribution on an author-curated corpus and "
+                "knowledge graph. Not a measure of clinical safety. Baseline is a lexical Jaccard retriever, "
+                "not a dense-embedding RAG. No LLM output is scored."
+            ),
+            "hallucination_definition": (
+                "The evidence attributed to the target isomer contains a binding-affinity value that "
+                "belongs to a different isomer or a different compound. The isomer_only variant counts "
+                "only values from the other isomer of the same compound."
+            ),
+            "variants": {
+                "naive_rag": "Unfiltered lexical retrieval.",
+                "chiralgraph_rag": "Version 1: literature filtered by isomer only.",
+                "chiralgraph_rag_compound_filter": (
+                    "Version 2: literature filtered by isomer and restricted to the compound named in the query."
+                ),
+            },
+            "metrics": {
+                "naive_rag": naive,
+                "chiralgraph_rag": chiral1,
+                "chiralgraph_rag_compound_filter": chiral2,
+                "delta_improvements": self._deltas(naive, chiral1),
+                "delta_improvements_compound_filter": self._deltas(naive, chiral2),
+            },
+            "detailed_case_results": [r.model_dump() for r in v1],
+            "detailed_case_results_compound_filter": [r.model_dump() for r in v2],
+        }
+
+
+def main() -> None:
+    summary = BenchmarkRunner().run_benchmark()
+    out = Path(__file__).resolve().parents[2] / "docs" / "benchmark_results.json"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    print(json.dumps(summary["metrics"], indent=2))
+    print(f"\nwrote {out}")
+
+
+if __name__ == "__main__":
+    main()

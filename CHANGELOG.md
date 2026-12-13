@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - real benchmark
+
+### Changed
+- `src/evaluation/benchmark.py` now scores both systems from retrieved evidence and from the dossier the system produced, against ground truth in `src/evaluation/dataset.py`. No result flag is a literal. `tests/test_benchmark.py` fails if one is reintroduced.
+- Hallucination is defined in `src/evaluation/metrics.py` and implemented as a tested function: the evidence attributed to the target isomer contains an affinity value that belongs to a different isomer or compound.
+- Benchmark output reports counts, 95% Wilson intervals, precision@k and recall, plus its scope. Results are saved to `docs/benchmark_results.json`.
+- The retriever resolves drug and isomer names from the graph instead of a hard-coded list of four drugs.
+- UI benchmark tab reads every badge and tile from the result.
+
+### Added
+- Cetirizine, methadone, baclofen, tramadol and ropivacaine (graph seed via `add_enantiomer_pair`, literature chunks, two queries each), plus (R)-ketamine and (R)-ofloxacin chunks, so every benchmark compound has evidence for both isomers. The benchmark now has 17 queries over 9 drugs and 21 chunks.
+- Tests: metric unit tests, a wrong-dossier test that must be flagged, a corpus-sensitivity test, and a CIP check on every seeded SMILES.
+
+### Compound filter (version 2)
+- `InMemoryVectorStore.search(..., compound_filter=...)` and `ThinkOnGraphRetriever(compound_guardrail=True)` restrict retrieved literature to the compound named in the query; a query naming no known drug retrieves nothing. Off by default, so the original behaviour is version 1.
+- The benchmark scores both versions against the same baseline and records both in `docs/benchmark_results.json` (`chiralgraph_rag` and `chiralgraph_rag_compound_filter`).
+- Four tests cover the filter, its default-off behaviour, the unknown-drug case and the two-version output.
+
+### Corrected data
+- Every affinity value in the graph and corpus now comes from a cited paper (`VERIFIED_SOURCES` in `src/evaluation/dataset.py`). Thalidomide Kd values are the Mori 2018 ITC pair (3.5 and 20 uM, units checked on the rendered supplement); ofloxacin uses Imamura 1987 (0.78 and 7.24 ug/mL, converted to nM as 2158.4 and 20034.9); ketamine, cetirizine and escitalopram match their papers.
+- Removed values and claims with no checked source: the 250 nM thalidomide Kd (racemate figure), the (R)-citalopram Ki of 170 nM, the (R)-citalopram hERG IC50 of 3.9 uM and the hERG liability edge, and the 128-fold ofloxacin ratio.
+- Replaced six PMIDs that pointed to unrelated papers.
+- Extended `tests/test_graph.py` assertions to the sourced values.
+
+### Removed
+- The "guardrail pass rate" headline: `verification_guardrail_passed` in the reasoner is a constant, so it measured nothing.
+
 ## [Unreleased]
 ### Planned
 - Direct automated ChEMBL / PubChem REST API ingestion pipeline.
@@ -48,7 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Implemented Pydantic graph models for Drugs, Stereoisomers, Targets, Binding Pockets, and Clinical Liabilities.
   - Built zero-dependency in-memory graph store backed by `networkx.MultiDiGraph` with multi-hop neighborhood extraction and Cypher-like traversal.
   - Built production `Neo4j` Bolt driver store with schema uniqueness constraints and Cypher execution.
-  - Seeded verified clinical benchmarks: Thalidomide (CRBN teratogenicity vs. sedation), Citalopram / Escitalopram (SERT affinity vs. hERG cardiac QT prolongation), Ketamine / Esketamine (NMDA receptor affinity disparity), and Ofloxacin / Levofloxacin (DNA gyrase 128x bactericidal potency).
+  - Seeded curated benchmarks (values re-sourced in the Unreleased section): Thalidomide (CRBN teratogenicity vs. sedation), Citalopram / Escitalopram (SERT affinity vs. hERG cardiac QT prolongation), Ketamine / Esketamine (NMDA receptor affinity disparity), and Ofloxacin / Levofloxacin (DNA gyrase 128x bactericidal potency).
 - **Guarded Vector Literature Store (`src/vector/`)**:
   - Built literature store with stereochemical metadata tags (`target_chirality`, `compound_name`, `pmid`).
   - Implemented enantiomer-isolated semantic search preventing cross-isomer citation contamination.
@@ -60,7 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added support for deterministic offline synthesis as well as live LLM calls (Groq Llama 3.3 70B and OpenAI).
 - **Comparative Benchmarking Suite (`src/evaluation/benchmark.py`)**:
   - Benchmarked Naive 2D Vector RAG against ChiralGraph-RAG across stereoselective queries.
-  - Demonstrated **100% reduction in chiral false-safety hallucinations** and **100% stereoisomer discrimination precision**.
+  - Initial version reported hallucination and discrimination figures from hard-coded flags. Those figures were not computed and have been withdrawn; see the Unreleased section for the measured results.
 - **Production REST API (`src/api/main.py`)**:
   - Created FastAPI microservice exposing `/health`, `/api/v1/cheminformatics/analyze`, `/api/v1/cheminformatics/enumerate`, `/api/v1/graph/drug/{name}`, `/api/v1/rag/query`, and `/api/v1/evaluation/benchmark`.
 - **Automated Test Suite (`tests/`)**:

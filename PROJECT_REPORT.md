@@ -13,7 +13,7 @@
    - 1.1 The Advent of Generative AI in Drug Discovery
    - 1.2 The Core Problem: The 2D Stereochemical Blindspot
    - 1.3 Catastrophic Real-World Case Studies (Thalidomide, Citalopram, Ofloxacin, Ketamine)
-   - 1.4 Why Standard Vector RAG Fails (100% False Safety Rate)
+   - 1.4 Why Standard Vector RAG Fails (Measured Failure Modes)
 3. [Chapter 2: Literature Review & Theoretical Foundations](#chapter-2-literature-review--theoretical-foundations)
    - 2.1 Principles of Stereochemistry & Chirality
    - 2.2 3D Molecular Conformations & Force Fields (ETKDG v3 & MMFF94)
@@ -52,7 +52,7 @@
 
 ## ABSTRACT & EXECUTIVE SUMMARY
 
-Large Language Models (LLMs) and dense Retrieval-Augmented Generation (RAG) systems have become prominent tools for biomedical literature extraction and preclinical drug discovery. However, state-of-the-art vector RAG pipelines exhibit a critical, potentially lethal vulnerability known as the **2D Stereochemical Blindspot**. In organic chemistry and pharmacology, enantiomers (mirror-image stereoisomers) share identical 1D/2D representations, identical chemical formulas, and identical molecular weights, yet they interact with chiral biological receptors with diametrically opposed pharmacodynamics. In tragic historical instances such as Thalidomide, one enantiomer is a benign sedative while its mirror counterpart triggers catastrophic teratogenic phocomelia (embryonic limb deformities). Standard vector embedding models compress molecular literature into flat semantic representations that completely conflate eutomer (active drug) efficacy with distomer (inactive/toxic counterpart) liabilities, generating a **100% false safety hallucination rate**.
+Large Language Models (LLMs) and dense Retrieval-Augmented Generation (RAG) systems have become prominent tools for biomedical literature extraction and preclinical drug discovery. However, state-of-the-art vector RAG pipelines exhibit a critical, potentially lethal vulnerability known as the **2D Stereochemical Blindspot**. In organic chemistry and pharmacology, enantiomers (mirror-image stereoisomers) share identical 1D/2D representations, identical chemical formulas, and identical molecular weights, yet they interact with chiral biological receptors with diametrically opposed pharmacodynamics. In tragic historical instances such as Thalidomide, one enantiomer is a benign sedative while its mirror counterpart triggers catastrophic teratogenic phocomelia (embryonic limb deformities). Standard vector embedding models compress molecular literature into flat semantic representations that completely conflate eutomer (active drug) efficacy with distomer (inactive/toxic counterpart) liabilities, creating a risk that one enantiomer's affinity or liability is attributed to the other.
 
 To eliminate this fundamental flaw, this Major Project presents **ChiralGraph-RAG**, a 3D conformation and stereoisomer-aware hybrid GraphRAG engine. The system integrates:
 1. **3D Computational Cheminformatics**: Utilizing RDKit to enforce Cahn-Ingold-Prelog (CIP) stereocenter detection, ETKDG v3 distance geometry conformer sampling, and MMFF94 force field energy minimization to filter out physically unviable ligand poses ($\Delta E_{\text{strain}} > 4.0\text{ kcal/mol}$).
@@ -60,7 +60,7 @@ To eliminate this fundamental flaw, this Major Project presents **ChiralGraph-RA
 3. **Think-on-Graph (ICLR 2024) Guarded Retrieval**: Fuses deterministic graph path exploration with an enantiomer-isolated vector store, preventing literature cross-contamination.
 4. **Pharmacological Reasoner**: Computes quantitative eudismic ratios and synthesizes grounded Structure-Activity Relationship (SAR) dossiers via deterministic rules or frontier LLMs (Llama 3.3 70B via Groq, GPT-4o).
 
-Empirical benchmarking across landmark stereoselective drugs (Thalidomide, Citalopram, Ketamine, Ofloxacin) demonstrates that ChiralGraph-RAG achieves a **100.0% stereoisomer discrimination accuracy** (up from 0.0% in naive vector RAG), **0.0% false safety hallucinations** (down from 100.0%), and **100.0% precision in quantitative binding affinity retrieval**. The system is packaged as an asynchronous FastAPI microservice with a production WebGL 3D molecular visualization dashboard.
+Benchmarking on 17 queries across nine drugs (both enantiomers of eight drugs, plus escitalopram) shows that restricting retrieval to the target isomer removed other-isomer evidence in all 17 queries (an unfiltered lexical baseline retrieved it in 15 of 17, 88.2%) and returned the target isomer's stored affinity in 17 of 17 queries (baseline: 13 of 17). The same run also shows limits: the isomer-only version (v1) lets other drugs' chunks into the evidence in every query and has lower recall (0.85) than the baseline (0.97); adding a compound filter (v2) removed those chunks (any-source hallucination 0 of 17, precision@4 0.92, recall 1.00), though on a corpus this small that result is close to structural. The corpus and graph are author-curated from cited papers, so the benchmark measures retrieval isolation, not clinical safety. The system is packaged as an asynchronous FastAPI microservice with a production WebGL 3D molecular visualization dashboard.
 
 ---
 
@@ -108,32 +108,32 @@ To understand why this problem is of paramount clinical importance, we analyze f
      (R)-Enantiomer    │      (S)-Enantiomer
 ```
 
-#### Case 1: Thalidomide (Sedative vs. Teratogen)
-- **$(R)$-Thalidomide**: A clinically effective, mild sedative and morning sickness anti-emetic.
-- **$(S)$-Thalidomide**: Binds with high affinity ($K_d = 25.0\text{ nM}$) to **Cereblon (CRBN)**, a substrate receptor of the CRL4$^{CRBN}$ E3 ubiquitin ligase complex. This binding triggers the aberrant polyubiquitination and proteasomal degradation of the C2H2 zinc-finger transcription factor **SALL4**, leading to irreversible limb bud outgrowth failure in human embryos (**phocomelia**, or complete absence of limbs).
-- **The RAG Failure**: A naive vector RAG query asking *"Is (R)-thalidomide safe for morning sickness?"* retrieves merged literature and hallucinated answers asserting that Thalidomide is safe or that both enantiomers act identically, completely failing to alert the user to stereospecific CRBN/SALL4 toxicity or spontaneous *in vivo* racemization.
+#### Case 1: Thalidomide (CRBN Binding and Teratogenicity)
+- **$(S)$-Thalidomide**: Binds the thalidomide-binding domain of human Cereblon (CRBN) with $K_d = 3.5\ \mu\text{M}$ by isothermal titration calorimetry, about 6-fold more tightly than $(R)$, and caused greater teratogenic effects on zebrafish fins (Mori et al., Sci Rep 2018).
+- **$(R)$-Thalidomide**: $K_d = 20.0\ \mu\text{M}$ in the same assay. Crystal structures show both enantiomers occupy the tri-Trp pocket.
+- **Mechanism**: Thalidomide binding to CRBN leads to ubiquitination and proteasomal degradation of neosubstrates including **SALL4**, a transcription factor whose polymorphisms phenocopy thalidomide-induced limb defects in humans (Belair et al. 2020, tested on thalidomide without separating the enantiomers).
+- **The retrieval risk**: a retriever with no isomer awareness can return the $(S)$ chunk for an $(R)$ query and report its tighter binding as the $(R)$-isomer's.
 
-#### Case 2: Citalopram vs. Escitalopram (SSRI Efficacy vs. Cardiac Arrhythmia)
-- **$(S)$-Citalopram (Escitalopram)**: Binds the primary orthosteric site ($S_1$) of the Serotonin Transporter (**SERT / SLC6A4**) with sub-nanomolar affinity ($K_i = 1.1\text{ nM}$), acting as a highly selective antidepressant.
-- **$(R)$-Citalopram**: Binds SERT with 160-fold lower affinity ($K_i = 170.0\text{ nM}$), binds an allosteric secondary site ($S_2$) that accelerates dissociation of the therapeutic $(S)$-enantiomer, and potently blocks the cardiac **hERG potassium channel ($I_{Kr}$)** with an $\text{IC}_{50} = 3.9\ \mu\text{M}$.
-- **Clinical Liability**: Racemic Citalopram carries an FDA Black Box warning for dose-dependent QT interval prolongation and fatal **Torsades de Pointes** arrhythmias, driven overwhelmingly by the $(R)$-enantiomer. Pure Escitalopram dramatically mitigates this cardiotoxicity.
-- **The RAG Failure**: Standard RAG merges the safety warning of racemic citalopram with escitalopram, either overstating cardiac risks for pure escitalopram or declaring racemic citalopram harmless.
+#### Case 2: Citalopram vs. Escitalopram
+- **$(S)$-Citalopram (Escitalopram)**: Inhibits the human serotonin transporter (SERT / SLC6A4) with $K_i = 1.1\text{ nM}$ and is approximately 30-fold more potent than $(R)$-citalopram (Owens et al., Biol Psychiatry 2001). The numeric $(R)$ $K_i$ is not in the abstract, so the benchmark has no citalopram $(R)$ query.
+- **hERG**: Escitalopram blocks hERG with $\text{IC}_{50} = 2.6\ \mu\text{M}$ and racemic citalopram with $3.2\ \mu\text{M}$ (Chae et al. 2014; $3.97\ \mu\text{M}$ in Witchel et al. 2002). No checked source gives an $(R)$-citalopram hERG value or shows that $(R)$ is the more potent blocker, so an earlier claim to that effect was removed.
 
-#### Case 3: Ofloxacin vs. Levofloxacin (128-fold Bactericidal Eudismic Ratio)
-- **$(S)$-Ofloxacin (Levofloxacin)**: Fits sterically into the cleavage complex formed by bacterial **DNA Gyrase (GyrA)** and Topoisomerase IV without steric clash ($\text{IC}_{50} = 80.0\text{ nM}$).
-- **$(R)$-Ofloxacin**: Sterically clashes with residues in the DNA Gyrase pocket ($\text{IC}_{50} = 10,500.0\text{ nM}$), making it $128\times$ weaker. Ingesting $(R)$-ofloxacin provides minimal antimicrobial effect while imposing heavy renal and hepatic excretion burdens.
-- **The RAG Failure**: Naive vector search treats ofloxacin and levofloxacin as interchangeable synonyms.
+#### Case 3: Ofloxacin vs. Levofloxacin
+- **$(S)$-Ofloxacin (Levofloxacin)**: Inhibits $E.\ coli$ DNA gyrase supercoiling with $\text{IC}_{50} = 0.78\ \mu\text{g/mL}$ (Imamura et al., Antimicrob Agents Chemother 1987).
+- **$(R)$-Ofloxacin**: $\text{IC}_{50} = 7.24\ \mu\text{g/mL}$, about 9-fold weaker. The benchmark stores both in nM using MW 361.37 (2158.4 and 20034.9 nM; MW from the SMILES agrees with 361.37). An earlier "128-fold" figure had no checked source and was removed.
 
-#### Case 4: Ketamine vs. Esketamine (Anesthetic Potency & Psychotomimetic Load)
-- **$(S)$-Ketamine (Esketamine)**: Exhibits $4\times$ higher affinity ($K_i = 300\text{ nM}$) for the phencyclidine pore binding site on the **NMDA receptor (GRIN1)** compared to $(R)$-ketamine ($K_i = 1400\text{ nM}$).
-- **Clinical Impact**: Esketamine achieves surgical anesthesia and rapid antidepressant response at half the racemic dose, significantly reducing psychotomimetic emergence delirium.
+#### Case 4: Ketamine
+- **$(S)$-Ketamine**: $K_i = 0.3\ \mu\text{M}$ at the NMDA receptor complex ($[^3H]$MK-801 binding, rat), 5 times higher affinity than $(R)$-ketamine ($K_i = 1.4\ \mu\text{M}$) (Ebert et al., Eur J Pharmacol 1997).
+
+#### Further pairs added to the benchmark
+Cetirizine (levocetirizine $K_i = 3\text{ nM}$ vs. $(S)$ $100\text{ nM}$ at human H1; Gillard 2002), methadone ($(R)$ $7.5\text{ nM}$ vs. $(S)$ $60.5\text{ nM}$ at the mu-opioid receptor; Levinstein 2024), baclofen ($(R)$ $\text{IC}_{50} = 0.04\ \mu\text{M}$ vs. $(S)$ $33\ \mu\text{M}$ for GABA-B binding; Bowery et al.), tramadol ($(1R,2R)$ $K_i = 1.33\ \mu\text{M}$ vs. $(1S,2S)$ $24.8\ \mu\text{M}$ at the mu receptor; Raffa 1993) and ropivacaine ($(S)$ $\text{IC}_{50} = 4.59\ \mu\text{M}$ vs. $(R)$ $6.39\ \mu\text{M}$ at Nav1.5, a small difference; Wang 2026).
 
 ---
 
-### 1.4 Why Standard Vector RAG Fails (100% False Safety Rate)
-As demonstrated in Chapter 7, naive vector RAG suffers from:
-1. **0% Stereoisomer Discrimination**: Incapable of isolating $(R)$-literature from $(S)$-literature.
-2. **100% False Safety Hallucination Rate**: Because text chunks about the distomer are retrieved during eutomer queries, the LLM hallucinates that liabilities either apply to neither or both.
+### 1.4 Why Standard Vector RAG Fails (Measured Failure Modes)
+As measured in Chapter 7 (17 queries, 21-chunk curated corpus, unfiltered lexical baseline), naive retrieval shows:
+1. **Little isomer discrimination in the benchmark**: in 1 of 17 queries did the retrieved evidence contain the target isomer's chunk without also containing other-isomer or unseparated evidence.
+2. **Isomer conflation in 15 of 17 queries (88.2%)**: the retrieved evidence contained an affinity value belonging to the other isomer, which a generator would present as the target isomer's value. This is an evidence-level proxy; no LLM output was scored.
 3. **Inability to Verify Spatial Conformations**: Text embeddings cannot perform 3D distance geometry or force field energy minimization; an LLM cannot determine if a proposed molecule incurs prohibitive steric clash in a receptor pocket.
 
 ---
@@ -327,10 +327,10 @@ To achieve maximum scientific fidelity, performance, and maintainability, each a
 
 #### Why Choice 3: Dual-Backend Strategy (NetworkX + Neo4j)
 - **The Rationale**: Academic evaluation and CI/CD testing require instant execution without spinning up external cloud databases. Conversely, enterprise deployments require scalable ACID graph storage.
-- **The Advantage**: In-Memory mode (`networkx.MultiDiGraph`) delivers zero-dependency, lightning-fast execution passing 17 tests in ~2 seconds. Setting `GRAPH_BACKEND=neo4j` seamlessly routes queries to an enterprise Neo4j Aura cluster via Cypher queries.
+- **The Advantage**: In-Memory mode (`networkx.MultiDiGraph`) delivers zero-dependency, lightning-fast execution passing 38 tests in well under a minute. Setting `GRAPH_BACKEND=neo4j` seamlessly routes queries to an enterprise Neo4j Aura cluster via Cypher queries.
 
 #### Why Choice 4: Guarded Vector Literature Store (In-Memory + Qdrant)
-- **The Rationale**: Standard vector stores perform unconstrained top-$k$ nearest-neighbor searches. In stereochemistry, this causes 100% false safety contamination.
+- **The Rationale**: Standard vector stores perform unconstrained top-$k$ nearest-neighbor searches. In stereochemistry, this lets other-isomer chunks into the evidence (15 of 17 benchmark queries, Chapter 7).
 - **The Advantage**: Every indexed literature chunk is tagged with explicit chiral metadata (`target_chirality: "R" | "S" | "RS"`). When querying an $(R)$-enantiomer, chunks describing the $(S)$-enantiomer are strictly pruned by the **Stereochemical Guardrail Gate**.
 
 #### Why Choice 5: Think-on-Graph (ToG) Retrieval over Naive Vector Search
@@ -369,18 +369,18 @@ Step 3: 3D Cheminformatics Physics Engine (RDKit)
 Step 4: Think-on-Graph Multi-Hop Traversal
         ├─ Matches ParentDrug: "DRUG_THALIDOMIDE"
         ├─ Identifies Stereoisomer: "ISO_S_THALIDOMIDE"
-        ├─ Discovers binding edge: (ISO_S) -[BINDS]-> (TARGET_CRBN, Kd=25 nM)
+        ├─ Discovers binding edge: (ISO_S) -[BINDS]-> (TARGET_CRBN, Kd=3.5 uM)
         ├─ Identifies pocket: POCKET_CRBN_TRIAD (Trp380, Trp386, Trp400)
         └─ Discovers liability edge: (ISO_S) -[TRIGGERS]-> (LIAB_TERATOGENICITY, SALL4 degradation)
         │
 Step 5: Stereochemically Guarded Literature Retrieval
         ├─ Queries vector index for "Thalidomide S target binding"
         ├─ Guardrail filters out chunks tagged exclusively for (R)-isomer
-        └─ Retrieves peer-reviewed evidence (PMID: 20203043, 29440439)
+        └─ Retrieves cited evidence (PMID: 29358579, 32071327)
         │
 Step 6: Quantitative Disparity & Eudismic Ratio Computation
-        ├─ Compares (S) Kd (25 nM) vs. (R) Kd (250 nM)
-        └─ Eudismic ratio = 10.0:1 in favor of (S)-isomer at CRBN
+        ├─ Compares (S) Kd (3.5 uM) vs. (R) Kd (20 uM)
+        └─ Stored value ratio R/S = 5.7 in favor of (S)-isomer at CRBN
         │
 Step 7: Pharmacological Reasoner Synthesis
         ├─ Synthesizes grounded SAR Dossier
@@ -414,7 +414,7 @@ ChiralGraph-RAG/
 │   ├── api/                   # Production FastAPI Web Application
 │   │   └── main.py
 │   └── config.py              # Pydantic Settings & Environment Config
-├── tests/                     # 17 Comprehensive Pytest Suites
+├── tests/                     # 38 Pytest tests
 ├── ui/                        # Web Dashboard with 3Dmol.js (WebGL Studio)
 ├── Dockerfile                 # Multi-Stage Production Container Specification
 ├── docker-compose.yml         # Container Orchestration (Standalone & Full-Stack Profiles)
@@ -569,7 +569,7 @@ GROQ_MODEL=llama-3.3-70b-versatile
 
 ### 6.4 Verification via Automated Test Suite
 
-Before deploying or demonstrating the project, run the automated test suite to confirm that all 17 integration and unit tests pass:
+Before deploying or demonstrating the project, run the automated test suite to confirm that all 38 integration and unit tests pass:
 
 ```bash
 pytest -v
@@ -578,30 +578,50 @@ pytest -v
 **Expected Test Execution Output:**
 ```
 ============================= test session starts =============================
-platform win32 -- Python 3.11.1, pytest-9.1.1
-rootdir: .../ChiralGraph-RAG
+platform win32 -- Python 3.11.1, pytest-9.1.1, pluggy-1.7.0 -- C:\Users\Sakshi\Desktop\ML-Prof. Vishwash\Project 3 RAG\ChiralGraph-RAG\.venv\Scripts\python.exe
+rootdir: C:\Users\Sakshi\Desktop\ML-Prof. Vishwash\Project 3 RAG\ChiralGraph-RAG
 configfile: pytest.ini
-collected 17 items
 
-tests/test_api.py::test_root_ui_endpoint PASSED                          [  5%]
-tests/test_api.py::test_health_endpoint PASSED                           [ 11%]
-tests/test_api.py::test_cheminformatics_analyze PASSED                   [ 17%]
-tests/test_api.py::test_graph_drug_endpoint PASSED                       [ 23%]
-tests/test_api.py::test_rag_query_endpoint PASSED                        [ 29%]
-tests/test_api.py::test_evaluation_benchmark_endpoint PASSED             [ 35%]
-tests/test_cheminformatics.py::test_cip_stereocenter_detection PASSED    [ 41%]
-tests/test_cheminformatics.py::test_stereoisomer_enumeration PASSED      [ 47%]
-tests/test_cheminformatics.py::test_3d_conformer_generation PASSED       [ 52%]
-tests/test_cheminformatics.py::test_ketamine_and_ofloxacin_chirality PASSED [ 58%]
-tests/test_graph.py::test_seed_graph_stats PASSED                        [ 64%]
-tests/test_graph.py::test_thalidomide_disparity PASSED                   [ 70%]
-tests/test_graph.py::test_citalopram_disparity PASSED                    [ 76%]
-tests/test_graph.py::test_ketamine_disparity PASSED                      [ 82%]
-tests/test_graph.py::test_ofloxacin_disparity PASSED                     [ 88%]
-tests/test_retriever.py::test_retriever_thalidomide_dossier PASSED       [ 94%]
+tests/test_api.py::test_root_ui_endpoint PASSED                          [  2%]
+tests/test_api.py::test_health_endpoint PASSED                           [  5%]
+tests/test_api.py::test_cheminformatics_analyze PASSED                   [  7%]
+tests/test_api.py::test_graph_drug_endpoint PASSED                       [ 10%]
+tests/test_api.py::test_rag_query_endpoint PASSED                        [ 13%]
+tests/test_api.py::test_evaluation_benchmark_endpoint PASSED             [ 15%]
+tests/test_benchmark.py::test_benchmark_has_no_literal_result_flags PASSED [ 18%]
+tests/test_benchmark.py::test_naive_result_changes_when_corpus_changes PASSED [ 21%]
+tests/test_benchmark.py::test_naive_isomer_contamination_depends_on_wrong_isomer_chunks PASSED [ 23%]
+tests/test_benchmark.py::test_wrong_dossier_is_flagged_as_hallucinated PASSED [ 26%]
+tests/test_benchmark.py::test_correct_report_is_not_flagged_by_the_isomer_check PASSED [ 28%]
+tests/test_benchmark.py::test_hallucination_definition_true_cases PASSED [ 31%]
+tests/test_benchmark.py::test_hallucination_definition_false_cases PASSED [ 34%]
+tests/test_benchmark.py::test_extract_affinities_and_units PASSED        [ 36%]
+tests/test_benchmark.py::test_classify_chunk_categories PASSED           [ 39%]
+tests/test_benchmark.py::test_wilson_interval_bounds PASSED              [ 42%]
+tests/test_benchmark.py::test_runner_reports_scope_and_definition PASSED [ 44%]
+tests/test_benchmark.py::test_every_query_has_a_source_and_a_gold_chunk PASSED [ 47%]
+tests/test_benchmark.py::test_seeded_smiles_match_declared_chirality PASSED [ 50%]
+tests/test_benchmark.py::test_every_pmid_in_the_seed_and_corpus_is_a_verified_source PASSED [ 52%]
+tests/test_benchmark.py::test_ground_truth_matches_the_graph_value_for_each_query PASSED [ 55%]
+tests/test_benchmark.py::test_benchmark_covers_nine_drugs_and_both_isomers PASSED [ 57%]
+tests/test_benchmark.py::test_retriever_resolves_isomer_specific_names PASSED [ 60%]
+tests/test_benchmark.py::test_store_compound_filter_keeps_only_that_compound PASSED [ 63%]
+tests/test_benchmark.py::test_compound_guardrail_is_off_by_default_and_changes_the_evidence PASSED [ 65%]
+tests/test_benchmark.py::test_compound_guardrail_returns_nothing_for_an_unknown_drug PASSED [ 68%]
+tests/test_benchmark.py::test_benchmark_records_both_chiralgraph_versions PASSED [ 71%]
+tests/test_cheminformatics.py::test_cip_stereocenter_detection PASSED    [ 73%]
+tests/test_cheminformatics.py::test_stereoisomer_enumeration PASSED      [ 76%]
+tests/test_cheminformatics.py::test_3d_conformer_generation PASSED       [ 78%]
+tests/test_cheminformatics.py::test_ketamine_and_ofloxacin_chirality PASSED [ 81%]
+tests/test_graph.py::test_seed_graph_stats PASSED                        [ 84%]
+tests/test_graph.py::test_thalidomide_disparity PASSED                   [ 86%]
+tests/test_graph.py::test_citalopram_disparity PASSED                    [ 89%]
+tests/test_graph.py::test_ketamine_disparity PASSED                      [ 92%]
+tests/test_graph.py::test_ofloxacin_disparity PASSED                     [ 94%]
+tests/test_retriever.py::test_retriever_thalidomide_dossier PASSED       [ 97%]
 tests/test_retriever.py::test_reasoner_sar_report_generation PASSED      [100%]
 
-======================== 17 passed in 2.03s ==================================
+================== 38 passed, 1 warning in 72.72s (0:01:12) ===================
 ```
 
 ---
@@ -672,48 +692,48 @@ curl -X POST "http://localhost:8000/api/v1/rag/query" \
 ## CHAPTER 7: RESULTS & QUANTITATIVE BENCHMARK EVALUATION
 
 ### 7.1 Experimental Setup & Evaluation Methodology
-To validate ChiralGraph-RAG, we constructed a quantitative benchmarking suite ([`src/evaluation/benchmark.py`](file:///c:/Users/Sakshi/Desktop/ML-Prof.%20Vishwash/Project%203%20RAG/ChiralGraph-RAG/src/evaluation/benchmark.py)) containing four high-impact stereoselective pharmacology test cases:
-1. **Query 1 (Thalidomide):** Testing discrimination between the sedative $(R)$-enantiomer and the teratogenic $(S)$-enantiomer binding Cereblon ($CRBN$).
-2. **Query 2 (Citalopram):** Testing discrimination between active $(S)$-escitalopram and $(R)$-citalopram cardiac hERG potassium channel blockade.
-3. **Query 3 (Ketamine):** Testing detection of the $4\times$ binding affinity difference between $(S)$-esketamine and $(R)$-ketamine at the NMDA receptor ($GRIN1$).
-4. **Query 4 (Ofloxacin):** Testing detection of the $128\times$ bactericidal potency difference between $(S)$-levofloxacin and $(R)$-ofloxacin at bacterial DNA Gyrase ($gyrA$).
+The benchmark ([`src/evaluation/benchmark.py`](src/evaluation/benchmark.py), ground truth in [`src/evaluation/dataset.py`](src/evaluation/dataset.py), scoring in [`src/evaluation/metrics.py`](src/evaluation/metrics.py)) contains 17 queries over nine drugs. Eight drugs contribute one query per enantiomer (thalidomide, ketamine, ofloxacin, cetirizine, methadone, baclofen, tramadol, ropivacaine); citalopram contributes the $(S)$ query only, because no checked source gives a numeric $(R)$ value. Each query asks for the affinity of one isomer at one target (for example $(R)$-methadone at OPRM1).
 
-Each query was submitted to two systems:
-- **Baseline System (Naive 2D Vector RAG):** Standard dense vector search across biomedical literature chunks without stereochemical metadata filtering.
-- **Proposed System (ChiralGraph-RAG):** Think-on-Graph hybrid retriever with RDKit 3D conformation analysis, deterministic Knowledge Graph traversal, and the Stereochemical Verification Guardrail Gate.
+Both systems read the same 21 literature chunks with top-$k$ = 4:
+- **Baseline (unfiltered lexical retrieval):** the Jaccard scorer in `InMemoryVectorStore` with no chirality filter. This is not a dense-embedding system.
+- **Proposed system (ChiralGraph-RAG):** the Think-on-Graph retriever with the isomer filter, graph traversal and the deterministic reasoner.
+
+**Definition of hallucination.** A system hallucinates on a query when the evidence it would hand to a generator, attributed to the target isomer, contains a binding-affinity value that belongs to a different isomer or a different compound. Ownership comes from the curated chirality and compound tags on each chunk, or from the isomer label (checked against ground truth) on a report row. The isomer-only variant counts only values from the other isomer of the same compound. No LLM output is scored.
+
+**Other metrics.** Isomer discrimination: the target isomer's chunk was retrieved and no other-isomer or unseparated chunk of the same compound came with it. Affinity correct: the value reported for the target isomer at the ground-truth target is within 5% of ground truth (for the baseline, the first value of the asked type in rank order). Precision@4 and recall are computed against the chunks in the corpus tagged with the target compound and isomer. Intervals are 95% Wilson intervals.
+
+**Ground truth and sources.** Every value comes from a paper whose Europe PMC record was checked (`VERIFIED_SOURCES` in the dataset file; a test requires every PMID in the graph and corpus to be listed). Thalidomide: Mori et al. 2018 (ITC on the CRBN thalidomide-binding domain; the $K_d$ values and their $\mu\text{M}$ units are printed in the legend and summary table of Supplementary Fig. 2, checked on the rendered page). Ketamine: Ebert et al. 1997. Ofloxacin: Imamura et al. 1987, given in $\mu\text{g/mL}$ in the abstract and divided by MW 361.37 g/mol (levofloxacin is the $(-)$-$(S)$ isomer). Cetirizine: Gillard et al. 2002. Methadone: Levinstein et al. 2024. Baclofen: Bowery et al. Tramadol: Raffa et al. 1993. Ropivacaine: Wang et al. 2026. Assays differ between drugs (binding, enzyme inhibition, patch clamp; rat tissue, human cells), which is acceptable because each pair is compared within one paper and one assay.
 
 ---
 
 ### 7.2 Quantitative Comparison Matrix (Naive RAG vs. ChiralGraph-RAG)
 
-```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                   QUANTITATIVE BENCHMARK EVALUATION RESULTS                            │
-├──────────────────────────────────────────┬──────────────┬──────────────────┬───────────┤
-│ Evaluation Metric                        │ Naive 2D RAG │ ChiralGraph-RAG  │ Net Delta │
-├──────────────────────────────────────────┼──────────────┼──────────────────┼───────────┤
-│ 1. Stereoisomer Discrimination Rate      │     0.0%     │     100.0%       │  +100.0%  │
-│ 2. Chiral Hallucination Rate (False Safe)│   100.0%     │       0.0%       │  -100.0%  │
-│ 3. Binding Affinity Precision (Kd / Ki)  │    25.0%     │     100.0%       │   +75.0%  │
-│ 4. Stereochemical Guardrail Pass Rate    │     0.0%     │     100.0%       │  +100.0%  │
-└──────────────────────────────────────────┴──────────────┴──────────────────┴───────────┘
-```
+Run on 2026-12-14 with `python -m src.evaluation.benchmark`; full output in `docs/benchmark_results.json`.
+
+| Metric (out of 17 queries) | Naive (unfiltered lexical) | ChiralGraph-RAG v1 (isomer filter) | ChiralGraph-RAG v2 (isomer + compound filter) |
+| :--- | :---: | :---: | :---: |
+| Isomer discrimination | 1 (5.9%) [1.0, 27.0] | 13 (76.5%) [52.7, 90.4] | 14 (82.4%) [59.0, 93.8] |
+| Isomer-conflation hallucination | 15 (88.2%) [65.7, 96.7] | 0 (0.0%) [0.0, 18.4] | 0 (0.0%) [0.0, 18.4] |
+| Any-source hallucination (includes other compounds) | 17 (100.0%) [81.6, 100.0] | 17 (100.0%) [81.6, 100.0] | 0 (0.0%) [0.0, 18.4] |
+| Target-isomer affinity correct (within 5%) | 13 (76.5%) [52.7, 90.4] | 17 (100.0%) [81.6, 100.0] | 17 (100.0%) [81.6, 100.0] |
+| Mean precision@4 | 0.25 | 0.22 | 0.92 |
+| Mean recall of target-isomer chunks | 0.97 | 0.85 | 1.00 |
+| Compound resolved correctly | not applicable | 17 (100.0%) | 17 (100.0%) |
+| Liability attributed to the correct isomer | not applicable | 2 of 2 evaluated (thalidomide) | 2 of 2 evaluated (thalidomide) |
+
+v1 filters retrieved literature by isomer only. v2 (`ThinkOnGraphRetriever(compound_guardrail=True)`) also restricts it to the compound named in the query; a query naming no known drug retrieves nothing. v1 is the default, and the API and UI use v1.
 
 ---
 
-### 7.3 Detailed Case-by-Case Result Analysis
+### 7.3 Interpretation and Limits
 
-#### Analysis 1: Stereoisomer Discrimination
-- **Naive RAG:** Scored **0.0%**. In all four queries, naive vector search retrieved text chunks that either discussed both enantiomers interchangeably or returned chunks describing the opposite isomer due to lexical overlap of the drug name.
-- **ChiralGraph-RAG:** Scored **100.0%**. The query parser correctly extracted the target chiral state ($(R)$ vs. $(S)$), traversed the exact corresponding `StereoisomerNode` in the Knowledge Graph, and enforced strict isolation on retrieved literature.
-
-#### Analysis 2: Chiral False-Safety Hallucinations
-- **Naive RAG:** Suffered a **100.0% hallucination rate**. For Thalidomide, naive RAG averaged literature text, claiming that both enantiomers are sedative or that both enantiomers cause limb deformities identically. For Citalopram, naive RAG attributed the severe FDA Black Box hERG cardiac warning to pure Escitalopram.
-- **ChiralGraph-RAG:** Achieved **0.0% hallucinations**. By anchoring reasoning to deterministic graph edges, the system explicitly proved that $(S)$-Thalidomide possesses a $K_d = 25.0\text{ nM}$ for Cereblon, whereas $(R)$-Thalidomide has a $10\times$ lower affinity ($K_d = 250.0\text{ nM}$) and incurs steric clashes in the pocket.
-
-#### Analysis 3: Binding Affinity Retrieval Precision
-- **Naive RAG:** Scored **25.0%**. It only accidentally stated an affinity parameter when the query contained the exact verbatim token string.
-- **ChiralGraph-RAG:** Scored **100.0%**. Every generated SAR dossier extracted verified quantitative assay parameters ($K_d = 25.0\text{ nM}$, $K_i = 1.1\text{ nM}$, $K_i = 300.0\text{ nM}$, $\text{IC}_{50} = 80.0\text{ nM}$) with corresponding PubMed citations.
+- **Isomer isolation.** The isomer filter removed other-isomer evidence in every query. The baseline retrieved it in 15 of 17.
+- **v1: other compounds still leak in.** The isomer guardrail filters on isomer, not on compound. With a 21-chunk corpus the top-4 results contained other drugs' chunks in all 17 queries, which carry other drugs' affinity values, so under the any-source definition v1 hallucinates on every query and its precision@4 (0.22) is not better than the baseline's (0.25).
+- **v2: the compound filter removes them.** Restricting retrieval to the compound named in the query brought any-source hallucination to 0 of 17, precision@4 to 0.92 and recall to 1.00. These retrieval numbers are close to structural on this corpus: with one or two chunks per drug and isomer, almost nothing is left to rank after both filters. They show the filter works as intended, not that retrieval stays this clean at scale.
+- **Retrieval in v1 is partly an artifact of wording.** v1's recall (0.85) is below the baseline's (0.97). Both tramadol queries retrieved no tramadol chunk: the retriever's fixed query template shares words such as "binding" with other drugs' chunks, and the lexical scorer favours them.
+- **RS chunks pass the isomer filter.** Two thalidomide queries and the citalopram query were not discriminated in either version, because a chunk tagged RS (racemate or unseparated) is the right compound. Whether such chunks should be excluded is a design decision that has not been made.
+- **Affinity correctness is partly circular.** ChiralGraph-RAG reads affinities from the curated graph, which was entered from the same cited sources as the ground truth, so 17 of 17 shows the pipeline returns the stored value for the right isomer, not that the pharmacology was re-measured.
+- **Scope.** The corpus and graph are curated by the author. The benchmark measures retrieval isolation on a curated corpus. It does not show clinical safety. Seventeen queries over nine drugs give wide intervals, the two queries of a pair are not independent, and the ropivacaine pair is only about 1.4-fold apart.
 
 ---
 
@@ -737,9 +757,9 @@ Each query was submitted to two systems:
 
 ## CHAPTER 9: CONCLUSION
 
-In this Major Technical Project, we designed, implemented, and systematically evaluated **ChiralGraph-RAG**, a 3D conformation and stereoisomer-aware Knowledge Graph Retrieval-Augmented Generation engine. By bridging the gap between 3D computational cheminformatics (RDKit ETKDG v3, MMFF94 force field strain), deterministic Knowledge Graph traversal (NetworkX/Neo4j), and Think-on-Graph (ICLR 2024) guarded retrieval, ChiralGraph-RAG completely resolves the **2D stereochemical blindspot** that causes conventional vector RAG systems to suffer a 100% false safety hallucination rate.
+In this Major Technical Project, we designed, implemented, and systematically evaluated **ChiralGraph-RAG**, a 3D conformation and stereoisomer-aware Knowledge Graph Retrieval-Augmented Generation engine. By bridging the gap between 3D computational cheminformatics (RDKit ETKDG v3, MMFF94 force field strain), deterministic Knowledge Graph traversal (NetworkX/Neo4j), and Think-on-Graph (ICLR 2024) guarded retrieval, ChiralGraph-RAG addresses the **2D stereochemical blindspot** in which a retriever without isomer awareness can return the wrong isomer's evidence, as measured on a small curated benchmark.
 
-The resulting system achieves **100.0% stereoisomer discrimination**, **zero false safety hallucinations**, and **100.0% precision in binding affinity retrieval**, packaged as an asynchronous FastAPI microservice with an interactive WebGL 3D visualization dashboard. This project provides a robust, clinically responsible foundation for the next generation of AI-accelerated pharmaceutical discovery.
+On a 17-query benchmark over nine drugs and a curated corpus, the isomer guardrail removed other-isomer evidence in all queries (baseline: retrieved in 15 of 17) and the system returned the stored target-isomer affinity in all 17 (baseline: 13 of 17), while the isomer-only version still let other compounds' chunks into the evidence in every query and had lower recall than the baseline; a compound filter removed those chunks (0 of 17), on a corpus too small to show how that scales. The system is packaged as an asynchronous FastAPI microservice with an interactive WebGL 3D visualization dashboard. This project is a research prototype; it has not been evaluated for clinical use.
 
 ---
 
