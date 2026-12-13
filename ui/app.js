@@ -34,8 +34,8 @@ const PRESETS = {
   },
   citalopram: {
     drugName: 'Citalopram',
-    queryS: 'Does pure escitalopram ((S)-citalopram) cause the same cardiac QT prolongation as (R)-citalopram?',
-    queryR: 'Does (R)-citalopram selectively block cardiac hERG potassium channels compared to escitalopram?',
+    queryS: 'What is the serotonin transporter affinity of pure escitalopram ((S)-citalopram)?',
+    queryR: 'How much weaker is (R)-citalopram than escitalopram at the serotonin transporter?',
     smilesS: 'CN(C)CCC[C@@]1(c2ccc(F)cc2)OCc2cc(C#N)ccc21',
     smilesR: 'CN(C)CCC[C@]1(c2ccc(F)cc2)OCc2cc(C#N)ccc21',
   },
@@ -673,20 +673,25 @@ async function executeBenchmark() {
     const data = await res.json();
 
     const m = data.metrics;
+    const pct = (x) => `${x.pct}%`;
     document.getElementById('bm-disc').textContent = m.delta_improvements.discrimination_accuracy_gain;
-    document.getElementById('bm-halluc').textContent = m.delta_improvements.hallucination_reduction;
-    document.getElementById('bm-prec').textContent = `${m.chiralgraph_rag.affinity_retrieval_precision_pct}%`;
-    document.getElementById('bm-guard').textContent = `${m.chiralgraph_rag.stereochemical_guardrail_pass_rate_pct}%`;
+    document.getElementById('bm-halluc').textContent = m.delta_improvements.isomer_only_hallucination_change;
+    document.getElementById('bm-prec').textContent = pct(m.chiralgraph_rag.affinity_correct_rate);
+    document.getElementById('bm-guard').textContent = pct(m.chiralgraph_rag.hallucination_rate);
+    const scope = document.getElementById('bm-scope');
+    if (scope) {
+      scope.textContent = `${data.total_benchmark_queries} queries, ${data.corpus_chunks} corpus chunks, top-k ${data.top_k}. ${data.scope}`;
+    }
 
     const tbody = document.getElementById('benchmark-tbody');
     tbody.innerHTML = data.detailed_case_results.map(r => `
       <tr>
         <td style="font-family: var(--font-mono); font-weight: 600;">${r.query_id}</td>
-        <td><strong>${r.compound}</strong></td>
+        <td><strong>${r.compound}</strong> (${r.target_chirality})</td>
         <td>${r.naive_rag_hallucinated ? '<span class="badge badge-crimson">Hallucinated</span>' : '<span class="badge badge-green">Clean</span>'}</td>
-        <td>${r.chiralgraph_rag_discriminated ? '<span class="badge badge-green">Discriminated (100%)</span>' : '<span class="badge badge-crimson">Failed</span>'}</td>
-        <td>${r.chiralgraph_affinity_matched ? '<span class="badge badge-brick">Exact Match</span>' : '<span class="badge badge-amber">Approx</span>'}</td>
-        <td>${r.guardrail_passed ? '<span class="badge badge-green">Verified Guardrail</span>' : '<span class="badge badge-crimson">Blocked</span>'}</td>
+        <td>${r.chiralgraph_rag_discriminated ? '<span class="badge badge-green">Isolated</span>' : '<span class="badge badge-crimson">Mixed</span>'}</td>
+        <td>${r.chiralgraph_affinity_matched ? '<span class="badge badge-brick">Within tolerance</span>' : '<span class="badge badge-amber">Mismatch</span>'}</td>
+        <td>${r.chiralgraph_rag_hallucinated ? '<span class="badge badge-amber">Foreign evidence</span>' : '<span class="badge badge-green">Clean</span>'}</td>
       </tr>
     `).join('');
   } catch (err) {

@@ -51,9 +51,12 @@ class InMemoryVectorStore:
         query: str,
         chirality_filter: Optional[str] = None,
         top_k: int = 4,
+        compound_filter: Optional[str] = None,
     ) -> List[ScoredChunk]:
         """
-        Calculates lexical/semantic relevance scores with strict or soft stereocenter filtering.
+        Calculates lexical relevance scores with optional filters:
+        chirality_filter keeps chunks tagged with that isomer (or RS / ALL);
+        compound_filter keeps only chunks about that compound (off by default).
         """
         query_tokens = self._tokenize(query)
         if not query_tokens:
@@ -62,6 +65,8 @@ class InMemoryVectorStore:
         results: List[ScoredChunk] = []
 
         for doc in self.documents:
+            if compound_filter and doc.compound_name.lower() != compound_filter.lower():
+                continue
             # Check chirality filter if specified (e.g. only S-isomer papers)
             if chirality_filter and chirality_filter != "ALL":
                 if doc.target_chirality not in (chirality_filter, "RS", "ALL"):
@@ -91,62 +96,88 @@ class InMemoryVectorStore:
 
 
 def get_default_literature_corpus() -> List[LiteratureChunk]:
-    """Curated benchmark scientific abstracts detailing stereoselective pharmacology."""
+    """
+    Benchmark corpus. Each chunk paraphrases what one cited paper reports and carries that paper's
+    PMID (checked against Europe PMC). Values given in other units in the source are converted and
+    the original is stated. Chunks tagged "RS" report a racemate or do not separate the isomers.
+    """
+    def chunk(cid, compound, chirality, gene, pmid, title, text):
+        return LiteratureChunk(chunk_id=cid, compound_name=compound, target_chirality=chirality,
+                               target_gene=gene, pmid=pmid, title=title, text=text)
+
     return [
-        LiteratureChunk(
-            chunk_id="LIT_THAL_001",
-            compound_name="Thalidomide",
-            target_chirality="S",
-            target_gene="CRBN",
-            pmid="29440439",
-            title="Structural basis of SALL4 transcription factor degradation by (S)-thalidomide",
-            text="The (S)-enantiomer of thalidomide fits stereospecifically into the tri-tryptophan hydrophobic pocket of cereblon (CRBN). This forms a composite molecular surface recruiting the C2H2 zinc-finger transcription factor SALL4, driving rapid polyubiquitination and proteasomal degradation, which is the direct molecular trigger for catastrophic embryonic phocomelia and limb loss.",
-        ),
-        LiteratureChunk(
-            chunk_id="LIT_THAL_002",
-            compound_name="Thalidomide",
-            target_chirality="R",
-            target_gene="CRBN",
-            pmid="20203043",
-            title="Sedative activity and receptor occupancy of (R)-thalidomide",
-            text="(R)-thalidomide provides effective sedation and immunomodulation without high-affinity ternary complex formation with SALL4. However, due to the acidic alpha-hydrogen on the glutarimide ring, thalidomide enantiomers undergo rapid spontaneous interconversion in human plasma with an in vivo racemization half-life of 4 to 5 hours.",
-        ),
-        LiteratureChunk(
-            chunk_id="LIT_CIT_001",
-            compound_name="Citalopram",
-            target_chirality="S",
-            target_gene="SLC6A4",
-            pmid="12049832",
-            title="Escitalopram: Allosteric modulation and high-affinity orthosteric SERT inhibition",
-            text="Escitalopram, the pure (S)-enantiomer of citalopram, is a highly selective serotonin reuptake inhibitor with Ki = 1.1 nM at the primary orthosteric site (S1). It demonstrates superior clinical response and faster onset of remission compared to the racemic mixture.",
-        ),
-        LiteratureChunk(
-            chunk_id="LIT_CIT_002",
-            compound_name="Citalopram",
-            target_chirality="R",
-            target_gene="KCNH2",
-            pmid="22814541",
-            title="(R)-citalopram binds secondary allosteric SERT site and drives cardiac hERG liability",
-            text="(R)-citalopram antagonizes the therapeutic efficacy of (S)-citalopram by binding to a lower-affinity allosteric site (S2) on the serotonin transporter, accelerating dissociation of the (S)-isomer. Crucially, (R)-citalopram demonstrates concentration-dependent blockade of the cardiac hERG potassium channel (IC50 = 3.9 uM), explaining the dose-dependent QT interval prolongation observed in patients on high-dose racemic citalopram.",
-        ),
-        LiteratureChunk(
-            chunk_id="LIT_KET_001",
-            compound_name="Ketamine",
-            target_chirality="S",
-            target_gene="GRIN1",
-            pmid="11152058",
-            title="Esketamine produces rapid synaptogenesis and NMDA pore blockade",
-            text="(S)-ketamine has 3 to 4 times higher binding affinity for the dizocilpine phencyclidine binding site inside the NMDA receptor channel pore than (R)-ketamine. This confers superior anesthetic potency, allowing for lower therapeutic dosages and fewer psychotomimetic emergence phenomena.",
-        ),
-        LiteratureChunk(
-            chunk_id="LIT_OFLOX_001",
-            compound_name="Ofloxacin",
-            target_chirality="S",
-            target_gene="gyrA",
-            pmid="8438781",
-            title="Levofloxacin stereoselective inhibition of bacterial DNA gyrase",
-            text="Levofloxacin, the (S)-isomer of ofloxacin, exhibits 128-fold higher bactericidal potency against bacterial DNA gyrase and Topoisomerase IV than its (R)-counterpart. The (R)-isomer suffers severe steric clash with the enzyme-DNA cleavage complex, serving merely as inert metabolic baggage.",
-        ),
+        # Thalidomide: Mori et al. 2018 (ITC on the CRBN thalidomide-binding domain)
+        chunk("LIT_THAL_001", "Thalidomide", "S", "CRBN", "29358579",
+              "Structural basis of thalidomide enantiomer binding to cereblon: (S)-thalidomide",
+              "(S)-thalidomide binds the thalidomide-binding domain of human cereblon (CRBN) with Kd = 3.5 uM by isothermal titration calorimetry, about 6-fold more tightly than (R)-thalidomide. Competitive elution with deuterium-stabilized enantiomers gave about 10-fold stronger CRBN binding for the (S)-enantiomer, and (S)-thalidomide caused greater teratogenic effects on zebrafish fins."),
+        chunk("LIT_THAL_002", "Thalidomide", "R", "CRBN", "29358579",
+              "Structural basis of thalidomide enantiomer binding to cereblon: (R)-thalidomide",
+              "(R)-thalidomide binds the thalidomide-binding domain of human cereblon (CRBN) with Kd = 20 uM by isothermal titration calorimetry, weaker than (S)-thalidomide, although crystal structures show both enantiomers occupy the tri-Trp pocket. Its teratogenic effect on zebrafish fins was smaller than that of the (S)-enantiomer."),
+        chunk("LIT_THAL_003", "Thalidomide", "RS", "CRBN", "32071327",
+              "Thalidomide inhibits human iPSC mesendoderm differentiation by CRBN-dependent degradation of SALL4",
+              "Thalidomide binding to CRBN triggers ubiquitination and proteasomal degradation of neosubstrates including SALL4, a transcription factor whose polymorphisms phenocopy thalidomide-induced limb defects in humans. The study used thalidomide without separating the enantiomers."),
+        # Citalopram: Owens 2001, Storustovu 2004, Chae 2014, Witchel 2002
+        chunk("LIT_CIT_001", "Citalopram", "S", "SLC6A4", "11543737",
+              "Second-generation SSRIs: human monoamine transporter binding profile of escitalopram",
+              "Escitalopram, the (S)-enantiomer of citalopram, inhibits the human serotonin transporter with Ki = 1.1 nM and is approximately 30-fold more potent than R-citalopram."),
+        chunk("LIT_CIT_002", "Citalopram", "R", "SLC6A4", "11543737",
+              "R-citalopram at the human serotonin transporter",
+              "R-citalopram is a weaker inhibitor of the human serotonin transporter than escitalopram: escitalopram was approximately 30-fold more potent. A numeric Ki for R-citalopram is not given in the abstract."),
+        chunk("LIT_CIT_003", "Citalopram", "S", "KCNH2", "24045971",
+              "Escitalopram block of hERG potassium channels",
+              "Escitalopram blocked hERG currents in HEK cells in a concentration-dependent manner with IC50 = 2.6 uM."),
+        chunk("LIT_CIT_004", "Citalopram", "RS", "KCNH2", "11852052",
+              "Inhibition of HERG potassium channels by the SSRI citalopram",
+              "Racemic citalopram blocks HERG with IC50 = 3.97 uM. The study did not test the enantiomers separately."),
+        # Ketamine: Ebert et al. 1997
+        chunk("LIT_KET_001", "Ketamine", "S", "GRIN1", "9311667",
+              "Norketamine, the main metabolite of ketamine, is a non-competitive NMDA receptor antagonist (S-ketamine)",
+              "(S)-ketamine has Ki = 0.3 uM for the NMDA receptor complex in [3H]MK-801 homogenate binding in rat, 5 times higher affinity than (R)-ketamine."),
+        chunk("LIT_KET_002", "Ketamine", "R", "GRIN1", "9311667",
+              "Norketamine, the main metabolite of ketamine, is a non-competitive NMDA receptor antagonist (R-ketamine)",
+              "(R)-ketamine has Ki = 1.4 uM for the NMDA receptor complex in [3H]MK-801 homogenate binding in rat, about 5 times lower affinity than (S)-ketamine."),
+        # Ofloxacin: Imamura et al. 1987 (E. coli gyrase supercoiling; ug/mL converted with MW 361.37)
+        chunk("LIT_OFLOX_001", "Ofloxacin", "S", "gyrA", "3032098",
+              "Inhibition of DNA gyrase by optically active ofloxacin: (S)-(-)-ofloxacin",
+              "(S)-(-)-ofloxacin (levofloxacin) inhibited the supercoiling activity of Escherichia coli DNA gyrase with IC50 = 2.16 uM (0.78 ug/mL), more effectively than the (R)-(+)-isomer."),
+        chunk("LIT_OFLOX_002", "Ofloxacin", "R", "gyrA", "3032098",
+              "Inhibition of DNA gyrase by optically active ofloxacin: (R)-(+)-ofloxacin",
+              "(R)-(+)-ofloxacin inhibited the supercoiling activity of Escherichia coli DNA gyrase with IC50 = 20.0 uM (7.24 ug/mL), weaker than (S)-(-)-ofloxacin."),
+        # Cetirizine: Gillard et al. 2002
+        chunk("LIT_CET_001", "Cetirizine", "R", "HRH1", "11809864",
+              "Binding characteristics of cetirizine and levocetirizine to human H1 histamine receptors: levocetirizine",
+              "Levocetirizine, the (R)-enantiomer of cetirizine, binds human H1 receptors with Ki = 3 nM in [3H]mepyramine competition and dissociates slowly, with a half-time of about 142 minutes."),
+        chunk("LIT_CET_002", "Cetirizine", "S", "HRH1", "11809864",
+              "Binding characteristics of cetirizine and levocetirizine to human H1 histamine receptors: (S)-cetirizine",
+              "(S)-cetirizine binds human H1 receptors with Ki = 100 nM in [3H]mepyramine competition and dissociates quickly, with a half-time of about 6 minutes."),
+        # Methadone: Levinstein et al. 2024; hERG comparison from Eap et al. 2007 (PMID 17329992)
+        chunk("LIT_MTD_001", "Methadone", "R", "OPRM1", "38145984",
+              "Unique pharmacodynamic properties and low abuse liability of (S)-methadone: (R)-methadone",
+              "(R)-methadone (levomethadone) binds the mu-opioid receptor with Ki = 7.5 nM in rat brain tissue ([3H]DAMGO competition), about 8-fold higher affinity than (S)-methadone."),
+        chunk("LIT_MTD_002", "Methadone", "S", "OPRM1", "38145984",
+              "Unique pharmacodynamic properties and low abuse liability of (S)-methadone: (S)-methadone",
+              "(S)-methadone (esmethadone) binds the mu-opioid receptor with Ki = 60.5 nM in rat brain tissue ([3H]DAMGO competition). In patch-clamp experiments (S)-methadone blocked the hERG current 3.5-fold more potently than (R)-methadone (Eap et al. 2007)."),
+        # Baclofen: Bowery et al. (rat brain synaptic membranes)
+        chunk("LIT_BAC_001", "Baclofen", "R", "GABBR1", "9142424",
+              "Characteristics of GABAB receptor binding sites on rat whole brain synaptic membranes: (-)-baclofen",
+              "(-)-baclofen, the (R)-enantiomer, displaced saturable [3H]baclofen binding to rat brain synaptic membranes with IC50 = 0.04 uM."),
+        chunk("LIT_BAC_002", "Baclofen", "S", "GABBR1", "9142424",
+              "Characteristics of GABAB receptor binding sites on rat whole brain synaptic membranes: (+)-baclofen",
+              "(+)-baclofen, the (S)-enantiomer, displaced saturable [3H]baclofen binding to rat brain synaptic membranes only to a much lesser extent, with IC50 = 33 uM."),
+        # Tramadol: Raffa et al. 1993 ((+) = (1R,2R); (-) = (1S,2S))
+        chunk("LIT_TRAM_001", "Tramadol", "R", "OPRM1", "8229760",
+              "Complementary and synergistic antinociceptive interaction between the enantiomers of tramadol: (+)-tramadol",
+              "(+)-tramadol, the (1R,2R)-enantiomer, binds the mu-opioid receptor with Ki = 1.33 uM, higher affinity than (-)-tramadol, and is the more potent inhibitor of serotonin uptake."),
+        chunk("LIT_TRAM_002", "Tramadol", "S", "OPRM1", "8229760",
+              "Complementary and synergistic antinociceptive interaction between the enantiomers of tramadol: (-)-tramadol",
+              "(-)-tramadol, the (1S,2S)-enantiomer, binds the mu-opioid receptor with Ki = 24.8 uM, lower affinity than (+)-tramadol, and is the more potent inhibitor of norepinephrine uptake."),
+        # Ropivacaine: Wang et al. 2026 (CHO cells, human Nav1.5)
+        chunk("LIT_ROP_001", "Ropivacaine", "S", "SCN5A", "43176854",
+              "Inhibitory effects of ropivacaine hydrochloride and its dextroisomer on human Nav1.5: ropivacaine",
+              "Ropivacaine, the pure S(-)-enantiomer, inhibits human Nav1.5 channels expressed in CHO cells with IC50 = 4.59 uM by whole-cell patch clamp, a stronger inhibition than its dextroisomer."),
+        chunk("LIT_ROP_002", "Ropivacaine", "R", "SCN5A", "43176854",
+              "Inhibitory effects of ropivacaine hydrochloride and its dextroisomer on human Nav1.5: R-ropivacaine",
+              "R-ropivacaine, the dextroisomer, inhibits human Nav1.5 channels expressed in CHO cells with IC50 = 6.39 uM by whole-cell patch clamp, less than ropivacaine."),
     ]
 
 

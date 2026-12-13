@@ -17,10 +17,10 @@ def graph_store():
 
 def test_seed_graph_stats(graph_store):
     stats = graph_store.stats()
-    assert stats["drugs"] >= 4
-    assert stats["stereoisomers"] >= 8
-    assert stats["targets"] >= 5
-    assert stats["clinical_liabilities"] >= 2
+    assert stats["drugs"] >= 9
+    assert stats["stereoisomers"] >= 18
+    assert stats["targets"] >= 8
+    assert stats["clinical_liabilities"] >= 1
 
 
 def test_thalidomide_disparity(graph_store):
@@ -47,10 +47,11 @@ def test_citalopram_disparity(graph_store):
     sert_binding = next(b for b in s_prof["target_bindings"] if b["target"]["gene_symbol"] == "SLC6A4")
     assert sert_binding["affinity"]["affinity_value"] == 1.1
 
-    # (R)-citalopram has lower affinity for SERT (170 nM) and blocks hERG
+    # No checked source gives a numeric (R)-citalopram Ki or shows (R) is the stronger hERG blocker
+    # (Owens 2001 gives only "about 30-fold weaker"), so the graph stores neither.
     r_prof = next(p for p in profiles if p["isomer"]["chirality"] == "R")
-    herg_binding = next(b for b in r_prof["target_bindings"] if b["target"]["gene_symbol"] == "KCNH2")
-    assert herg_binding["affinity"]["affinity_value"] == 3900.0
+    assert r_prof["target_bindings"] == []
+    assert r_prof["clinical_liabilities"] == []
 
 
 def test_ketamine_disparity(graph_store):
@@ -77,10 +78,11 @@ def test_ofloxacin_disparity(graph_store):
     s_prof = next(p for p in profiles if p["isomer"]["chirality"] == "S")
     r_prof = next(p for p in profiles if p["isomer"]["chirality"] == "R")
 
-    # Levofloxacin ((S)) is ~130x more potent against DNA Gyrase
+    # Imamura 1987, E. coli gyrase IC50: (S) 0.78 ug/mL vs (R) 7.24 ug/mL (about 9-fold),
+    # stored in nM using MW 361.37
     s_ic50 = s_prof["target_bindings"][0]["affinity"]["affinity_value"]
     r_ic50 = r_prof["target_bindings"][0]["affinity"]["affinity_value"]
-    assert s_ic50 == 80.0
-    assert r_ic50 == 10500.0
-    assert r_prof["target_bindings"][0]["affinity"]["steric_clash_observed"] is True
+    assert s_ic50 == 2158.4
+    assert r_ic50 == 20034.9
+    assert 9.0 < r_ic50 / s_ic50 < 9.5
 

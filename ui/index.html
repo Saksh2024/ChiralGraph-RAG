@@ -821,16 +821,16 @@
   <section class="presets-section">
     <span class="presets-label">Benchmark Presets:</span>
     <button class="preset-chip active" id="preset-thalidomide" onclick="selectPreset('thalidomide')">
-      <strong>Thalidomide</strong> (CRBN Teratogen)
+      <strong>Thalidomide</strong> (CRBN binding)
     </button>
     <button class="preset-chip" id="preset-citalopram" onclick="selectPreset('citalopram')">
-      <strong>Citalopram</strong> (hERG Arrhythmia)
+      <strong>Citalopram</strong> (SERT affinity)
     </button>
     <button class="preset-chip" id="preset-ketamine" onclick="selectPreset('ketamine')">
-      <strong>Ketamine</strong> (NMDA 4× Potency)
+      <strong>Ketamine</strong> (NMDA, about 5×)
     </button>
     <button class="preset-chip" id="preset-ofloxacin" onclick="selectPreset('ofloxacin')">
-      <strong>Ofloxacin</strong> (Gyrase 128×)
+      <strong>Ofloxacin</strong> (Gyrase, about 9×)
     </button>
   </section>
 
@@ -1098,7 +1098,7 @@
         <div>
           <h2 class="card-title">Quantitative Ablation: Naive Vector RAG vs. ChiralGraph-RAG</h2>
           <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">
-            Benchmarked across clinical chiral drug pairs (Thalidomide, Citalopram, Ketamine, Ofloxacin)
+            Scored against ground truth on a small author-curated corpus. Measures retrieval isolation, not clinical safety.
           </p>
         </div>
         <button class="btn-primary" id="btn-run-benchmark" onclick="executeBenchmark()">
@@ -1109,22 +1109,24 @@
       <!-- Scorecards Grid -->
       <div class="metrics-row" style="margin-top: 10px;">
         <div class="metric-card" style="border-top: 3px solid var(--accent-brick);">
-          <div class="metric-value" style="color: var(--accent-brick);" id="bm-disc">+100.0%</div>
-          <div class="metric-label">Discrimination Accuracy Gain</div>
+          <div class="metric-value" style="color: var(--accent-brick);" id="bm-disc">...</div>
+          <div class="metric-label">Isomer Discrimination Gain</div>
         </div>
         <div class="metric-card" style="border-top: 3px solid var(--accent-green);">
-          <div class="metric-value" style="color: var(--accent-green);" id="bm-halluc">-100.0%</div>
-          <div class="metric-label">Hallucination Reduction</div>
+          <div class="metric-value" style="color: var(--accent-green);" id="bm-halluc">...</div>
+          <div class="metric-label">Isomer-Conflation Hallucination Change</div>
         </div>
         <div class="metric-card" style="border-top: 3px solid var(--accent-slate);">
-          <div class="metric-value" style="color: var(--accent-slate);" id="bm-prec">100.0%</div>
-          <div class="metric-label">Binding Affinity Precision</div>
+          <div class="metric-value" style="color: var(--accent-slate);" id="bm-prec">...</div>
+          <div class="metric-label">Affinity Correct (ChiralGraph)</div>
         </div>
         <div class="metric-card" style="border-top: 3px solid var(--accent-brick-dark);">
-          <div class="metric-value" style="color: var(--accent-brick-dark);" id="bm-guard">100.0%</div>
-          <div class="metric-label">Guardrail Pass Rate</div>
+          <div class="metric-value" style="color: var(--accent-brick-dark);" id="bm-guard">...</div>
+          <div class="metric-label">Any-Source Hallucination (ChiralGraph)</div>
         </div>
       </div>
+
+      <p id="bm-scope" style="font-size: 12px; color: var(--text-muted); margin-top: 14px;"></p>
 
       <!-- Benchmark Breakdown Table -->
       <h4 style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px; margin: 24px 0 12px; font-weight: 700;">
@@ -1138,7 +1140,7 @@
             <th>Naive RAG Hallucinated?</th>
             <th>ChiralGraph Discriminated?</th>
             <th>Affinity Matched?</th>
-            <th>Guardrail Status</th>
+            <th>ChiralGraph Evidence</th>
           </tr>
         </thead>
         <tbody id="benchmark-tbody">
@@ -1151,7 +1153,7 @@
 </div>
 
 <!-- Application Logic -->
-<script src="/static/app.js?v=20261028-v12-noscroll"></script>
+<script src="/static/app.js?v=20261213-v13-realbench"></script>
 
 </body>
 </html>

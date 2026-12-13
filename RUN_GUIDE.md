@@ -135,27 +135,48 @@ Run the full integration and unit test suite before launching the server:
 python -m pytest -v
 ```
 
-### Expected Output (17 Passing Tests):
+### Expected Output (38 Passing Tests):
 ```text
-tests/test_api.py::test_root_ui_endpoint PASSED                          [  5%]
-tests/test_api.py::test_health_endpoint PASSED                           [ 11%]
-tests/test_api.py::test_cheminformatics_analyze PASSED                   [ 17%]
-tests/test_api.py::test_graph_drug_endpoint PASSED                       [ 23%]
-tests/test_api.py::test_rag_query_endpoint PASSED                        [ 29%]
-tests/test_api.py::test_evaluation_benchmark_endpoint PASSED             [ 35%]
-tests/test_cheminformatics.py::test_cip_stereocenter_detection PASSED    [ 41%]
-tests/test_cheminformatics.py::test_stereoisomer_enumeration PASSED      [ 47%]
-tests/test_cheminformatics.py::test_3d_conformer_generation PASSED       [ 52%]
-tests/test_cheminformatics.py::test_ketamine_and_ofloxacin_chirality PASSED [ 58%]
-tests/test_graph.py::test_seed_graph_stats PASSED                        [ 64%]
-tests/test_graph.py::test_thalidomide_disparity PASSED                   [ 70%]
-tests/test_graph.py::test_citalopram_disparity PASSED                    [ 76%]
-tests/test_graph.py::test_ketamine_disparity PASSED                      [ 82%]
-tests/test_graph.py::test_ofloxacin_disparity PASSED                     [ 88%]
-tests/test_retriever.py::test_retriever_thalidomide_dossier PASSED       [ 94%]
+tests/test_api.py::test_root_ui_endpoint PASSED                          [  2%]
+tests/test_api.py::test_health_endpoint PASSED                           [  5%]
+tests/test_api.py::test_cheminformatics_analyze PASSED                   [  7%]
+tests/test_api.py::test_graph_drug_endpoint PASSED                       [ 10%]
+tests/test_api.py::test_rag_query_endpoint PASSED                        [ 13%]
+tests/test_api.py::test_evaluation_benchmark_endpoint PASSED             [ 15%]
+tests/test_benchmark.py::test_benchmark_has_no_literal_result_flags PASSED [ 18%]
+tests/test_benchmark.py::test_naive_result_changes_when_corpus_changes PASSED [ 21%]
+tests/test_benchmark.py::test_naive_isomer_contamination_depends_on_wrong_isomer_chunks PASSED [ 23%]
+tests/test_benchmark.py::test_wrong_dossier_is_flagged_as_hallucinated PASSED [ 26%]
+tests/test_benchmark.py::test_correct_report_is_not_flagged_by_the_isomer_check PASSED [ 28%]
+tests/test_benchmark.py::test_hallucination_definition_true_cases PASSED [ 31%]
+tests/test_benchmark.py::test_hallucination_definition_false_cases PASSED [ 34%]
+tests/test_benchmark.py::test_extract_affinities_and_units PASSED        [ 36%]
+tests/test_benchmark.py::test_classify_chunk_categories PASSED           [ 39%]
+tests/test_benchmark.py::test_wilson_interval_bounds PASSED              [ 42%]
+tests/test_benchmark.py::test_runner_reports_scope_and_definition PASSED [ 44%]
+tests/test_benchmark.py::test_every_query_has_a_source_and_a_gold_chunk PASSED [ 47%]
+tests/test_benchmark.py::test_seeded_smiles_match_declared_chirality PASSED [ 50%]
+tests/test_benchmark.py::test_every_pmid_in_the_seed_and_corpus_is_a_verified_source PASSED [ 52%]
+tests/test_benchmark.py::test_ground_truth_matches_the_graph_value_for_each_query PASSED [ 55%]
+tests/test_benchmark.py::test_benchmark_covers_nine_drugs_and_both_isomers PASSED [ 57%]
+tests/test_benchmark.py::test_retriever_resolves_isomer_specific_names PASSED [ 60%]
+tests/test_benchmark.py::test_store_compound_filter_keeps_only_that_compound PASSED [ 63%]
+tests/test_benchmark.py::test_compound_guardrail_is_off_by_default_and_changes_the_evidence PASSED [ 65%]
+tests/test_benchmark.py::test_compound_guardrail_returns_nothing_for_an_unknown_drug PASSED [ 68%]
+tests/test_benchmark.py::test_benchmark_records_both_chiralgraph_versions PASSED [ 71%]
+tests/test_cheminformatics.py::test_cip_stereocenter_detection PASSED    [ 73%]
+tests/test_cheminformatics.py::test_stereoisomer_enumeration PASSED      [ 76%]
+tests/test_cheminformatics.py::test_3d_conformer_generation PASSED       [ 78%]
+tests/test_cheminformatics.py::test_ketamine_and_ofloxacin_chirality PASSED [ 81%]
+tests/test_graph.py::test_seed_graph_stats PASSED                        [ 84%]
+tests/test_graph.py::test_thalidomide_disparity PASSED                   [ 86%]
+tests/test_graph.py::test_citalopram_disparity PASSED                    [ 89%]
+tests/test_graph.py::test_ketamine_disparity PASSED                      [ 92%]
+tests/test_graph.py::test_ofloxacin_disparity PASSED                     [ 94%]
+tests/test_retriever.py::test_retriever_thalidomide_dossier PASSED       [ 97%]
 tests/test_retriever.py::test_reasoner_sar_report_generation PASSED      [100%]
 
-======================== 17 passed in 2.03s ========================
+================== 38 passed, 1 warning in 72.72s (0:01:12) ===================
 ```
 
 ---
@@ -234,12 +255,13 @@ Open **[http://localhost:8000](http://localhost:8000)** in your browser. The das
 * **Drug Selector:** Select any of the benchmark molecules from the dropdown to instantly filter and highlight subgraph connectivity and eudismic roles.
 
 ### 4️⃣ Quantitative Benchmark Suite
-* **Comparative Evaluation:** Click **"Run Benchmark Suite"** to execute a side-by-side evaluation of Naive 2D Vector RAG vs. ChiralGraph-RAG across 4 benchmark queries.
-* **Live Metrics:**
-  * **Stereoisomer Discrimination Rate:** `100.0%` (ChiralGraph-RAG) vs. `0.0%` (Naive RAG)
-  * **Chiral Hallucination Rate:** `0.0%` (ChiralGraph-RAG) vs. `100.0%` (Naive RAG)
-  * **Binding Affinity Retrieval Precision:** `100.0%` (ChiralGraph-RAG) vs. `25.0%` (Naive RAG)
-  * **Stereochemical Guardrail Pass Rate:** `100.0%` (ChiralGraph-RAG) vs. `0.0%` (Naive RAG)
+* **Comparative Evaluation:** Click **"Run Live Evaluation"** to score Naive (unfiltered lexical) retrieval and ChiralGraph-RAG on 17 benchmark queries over 9 drugs. The page shows the scope note, and every tile and badge is read from the result.
+* **Measured results** (full output and definitions in `docs/benchmark_results.json`; see the README table for intervals; the UI shows ChiralGraph-RAG v1, the isomer-only filter):
+  * **Isomer discrimination:** 13/17 (v1), 14/17 (v2, with compound filter) vs. 1/17 (Naive)
+  * **Isomer-conflation hallucination:** 0/17 (v1 and v2) vs. 15/17 (Naive)
+  * **Any-source hallucination (also counts values from other compounds):** 17/17 (v1), 0/17 (v2) vs. 17/17 (Naive)
+  * **Target-isomer affinity correct (within 5%):** 17/17 (v1 and v2) vs. 13/17 (Naive)
+  * The benchmark measures retrieval isolation on a curated corpus, not clinical safety.
 
 ---
 

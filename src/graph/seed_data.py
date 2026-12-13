@@ -1,8 +1,11 @@
 """
 src/graph/seed_data.py
 ──────────────────────
-Populates the Stereochemical Knowledge Graph with high-impact, clinically
-verified chiral pharmacology benchmark datasets.
+Populates the Stereochemical Knowledge Graph with enantiomer pairs whose
+affinity values are taken from cited primary sources. Every `evidence_pmid`
+below was checked against the Europe PMC record for that paper; see
+VERIFIED_SOURCES in src/evaluation/dataset.py for the citation behind each one.
+Where a source reports a value in other units (ug/mL, uM) the conversion is noted.
 """
 
 from .schema import (
@@ -17,6 +20,58 @@ from .schema import (
     LiabilitySeverity,
 )
 from .store import InMemoryGraphStore
+
+
+def add_enantiomer_pair(
+    store: InMemoryGraphStore,
+    key: str,
+    name: str,
+    cas_number: str,
+    indication: str,
+    description: str,
+    isomers: dict,
+    target: dict,
+    bindings: dict,
+):
+    """
+    Add a drug with its two enantiomers, one target, and one sourced affinity per enantiomer.
+
+    isomers:  {"R": {"name", "smiles", "role"}, "S": {...}}
+    target:   {"id", "name", "gene", "uniprot", "class", "organism"}   (organism optional)
+    bindings: {"R": {"type", "value", "unit", "pmid", "primary"}, "S": {...}}   (pmid optional)
+    Molecular formula and weight are computed from the SMILES with RDKit.
+    """
+    from rdkit import Chem
+    from rdkit.Chem.rdMolDescriptors import CalcMolFormula
+    from rdkit.Chem.Descriptors import MolWt
+
+    drug_id = f"DRUG_{key}"
+    store.add_drug(DrugNode(
+        id=drug_id, name=name, generic_name=name, cas_number=cas_number,
+        indication=indication, description=description,
+    ))
+    target_id = f"TARGET_{target['gene'].upper()}"
+    if target_id not in store.targets:
+        store.add_target(TargetNode(
+            id=target_id, name=target["name"], gene_symbol=target["gene"],
+            uniprot_id=target.get("uniprot"), target_class=target["class"],
+            organism=target.get("organism", "Homo sapiens"),
+        ))
+    for chir, iso in isomers.items():
+        mol = Chem.MolFromSmiles(iso["smiles"])
+        iso_id = f"ISO_{chir}_{key}"
+        store.add_stereoisomer(StereoisomerNode(
+            id=iso_id, parent_drug_id=drug_id, name=iso["name"],
+            chirality=ChiralityType.R_ENANTIOMER if chir == "R" else ChiralityType.S_ENANTIOMER,
+            isomeric_smiles=iso["smiles"], molecular_formula=CalcMolFormula(mol),
+            molecular_weight=round(MolWt(mol), 2), eudismic_role=iso.get("role"),
+        ))
+        b = bindings[chir]
+        store.add_binding_relation(BindingRelation(
+            source_isomer_id=iso_id, target_id=target_id,
+            affinity_value=b["value"], affinity_type=b["type"], affinity_unit=b.get("unit", "nM"),
+            is_primary_therapeutic=b.get("primary", False), evidence_pmid=b.get("pmid"),
+        ))
 
 
 def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
@@ -44,7 +99,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         molecular_formula="C13H10N2O4",
         molecular_weight=258.23,
         lowest_energy_kcal_mol=-43.16,
-        eudismic_role="Eutomer (Sedative)",
+        eudismic_role="Weaker CRBN binder (about 6-fold by ITC)",
     )
     iso_s_thal = StereoisomerNode(
         id="ISO_S_THALIDOMIDE",
@@ -55,7 +110,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         molecular_formula="C13H10N2O4",
         molecular_weight=258.23,
         lowest_energy_kcal_mol=-43.16,
-        eudismic_role="Distomer (Teratogen)",
+        eudismic_role="Tighter CRBN binder; greater teratogenic effect in zebrafish fins",
     )
     store.add_stereoisomer(iso_r_thal)
     store.add_stereoisomer(iso_s_thal)
@@ -87,18 +142,21 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
     )
     store.add_liability(teratogenicity_liability)
 
-    # (S)-Thalidomide binds CRBN with high affinity; (R)-isomer is 10-fold weaker
+    # Mori et al., Sci Rep 2018 (PMID 29358579), isothermal titration calorimetry on the human
+    # CRBN thalidomide-binding domain: Kd (S) = 3.5 uM, Kd (R) = 20.0 uM (Supplementary Fig. 2;
+    # units (uM) printed in the legend and in summary table g of the supplement; also consistent with
+    # the 6-fold difference stated in the main text).
     store.add_binding_relation(
         BindingRelation(
             source_isomer_id="ISO_S_THALIDOMIDE",
             target_id="TARGET_CRBN",
             pocket_id="POCKET_CRBN_TRIAD",
-            affinity_value=25.0,
+            affinity_value=3500.0,
             affinity_type="Kd",
             affinity_unit="nM",
             is_primary_therapeutic=False,
             steric_clash_observed=False,
-            evidence_pmid="20203043",
+            evidence_pmid="29358579",
         )
     )
     store.add_binding_relation(
@@ -106,12 +164,12 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
             source_isomer_id="ISO_R_THALIDOMIDE",
             target_id="TARGET_CRBN",
             pocket_id="POCKET_CRBN_TRIAD",
-            affinity_value=250.0,
+            affinity_value=20000.0,
             affinity_type="Kd",
             affinity_unit="nM",
             is_primary_therapeutic=False,
-            steric_clash_observed=True,
-            evidence_pmid="29440439",
+            steric_clash_observed=False,
+            evidence_pmid="29358579",
         )
     )
     store.add_liability_relation(
@@ -119,8 +177,8 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
             source_isomer_id="ISO_S_THALIDOMIDE",
             liability_id="LIAB_TERATOGENICITY",
             severity=LiabilitySeverity.CRITICAL,
-            clinical_evidence="Direct crystallographic and cellular proof of SALL4 recruitment leading to selective limb agenesis.",
-            pmid_citation="29440439",
+            clinical_evidence="(S)-thalidomide induced greater teratogenic effects on zebrafish fins than (R)-thalidomide (Mori et al. 2018). Thalidomide-induced SALL4 degradation via CRBN is linked to limb defects (Belair et al. 2020, PMID 32071327).",
+            pmid_citation="29358579",
         )
     )
 
@@ -145,7 +203,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         isomeric_smiles="CN(C)CCC[C@@]1(c2ccc(F)cc2)OCc2cc(C#N)ccc21",
         molecular_formula="C20H21FN2O",
         molecular_weight=324.39,
-        eudismic_role="Eutomer (Active SSRI)",
+        eudismic_role="Higher-affinity isomer at SERT",
     )
     iso_r_cit = StereoisomerNode(
         id="ISO_R_CITALOPRAM",
@@ -155,7 +213,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         isomeric_smiles="CN(C)CCC[C@]1(c2ccc(F)cc2)OCc2cc(C#N)ccc21",
         molecular_formula="C20H21FN2O",
         molecular_weight=324.39,
-        eudismic_role="Distomer (Allosteric Antagonist & hERG Blocker)",
+        eudismic_role="Lower-affinity isomer at SERT (about 30-fold weaker, Owens 2001)",
     )
     store.add_stereoisomer(iso_s_cit)
     store.add_stereoisomer(iso_r_cit)
@@ -167,26 +225,13 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         uniprot_id="P31645",
         target_class="Monoamine Transporter",
     )
-    herg_target = TargetNode(
-        id="TARGET_HERG",
-        name="Potassium Voltage-Gated Channel Subfamily H Member 2",
-        gene_symbol="KCNH2",
-        uniprot_id="Q12809",
-        target_class="Voltage-Gated Potassium Channel",
-    )
     store.add_target(sert_target)
-    store.add_target(herg_target)
 
-    herg_cardiac_liability = ClinicalLiabilityNode(
-        id="LIAB_QT_PROLONGATION",
-        name="hERG Blockade & QT Interval Prolongation",
-        severity=LiabilitySeverity.HIGH,
-        mechanism="Selective blockade of cardiac IKr rapid delayed rectifier potassium current",
-        description="Can precipitate fatal ventricular tachyarrhythmia (Torsades de Pointes). FDA black box warning.",
-    )
-    store.add_liability(herg_cardiac_liability)
-
-    # (S)-Citalopram binds primary SERT site with sub-nanomolar affinity; (R)-isomer is 160x weaker
+    # Owens et al., Biol Psychiatry 2001 (PMID 11543737): escitalopram Ki = 1.1 nM at human SERT,
+    # approximately 30-fold more potent than R-citalopram. The numeric R-citalopram Ki is not in the
+    # abstract, so no R binding edge is stored. No source was found showing (R)-citalopram is the
+    # more potent hERG blocker (escitalopram IC50 2.6 uM, racemate 3.2 uM: Chae 2014), so no
+    # hERG liability edge is stored either.
     store.add_binding_relation(
         BindingRelation(
             source_isomer_id="ISO_S_CITALOPRAM",
@@ -195,39 +240,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
             affinity_type="Ki",
             affinity_unit="nM",
             is_primary_therapeutic=True,
-            evidence_pmid="12049832",
-        )
-    )
-    store.add_binding_relation(
-        BindingRelation(
-            source_isomer_id="ISO_R_CITALOPRAM",
-            target_id="TARGET_SERT",
-            affinity_value=170.0,
-            affinity_type="Ki",
-            affinity_unit="nM",
-            is_primary_therapeutic=False,
-            evidence_pmid="12049832",
-        )
-    )
-    # (R)-isomer blocks hERG with higher potency, driving cardiac liability in racemic form
-    store.add_binding_relation(
-        BindingRelation(
-            source_isomer_id="ISO_R_CITALOPRAM",
-            target_id="TARGET_HERG",
-            affinity_value=3900.0,
-            affinity_type="IC50",
-            affinity_unit="nM",
-            is_primary_therapeutic=False,
-            evidence_pmid="22814541",
-        )
-    )
-    store.add_liability_relation(
-        LiabilityRelation(
-            source_isomer_id="ISO_R_CITALOPRAM",
-            liability_id="LIAB_QT_PROLONGATION",
-            severity=LiabilitySeverity.HIGH,
-            clinical_evidence="Clinical dose-dependent QT interval prolongation significantly driven by (R)-enantiomer off-target pore binding.",
-            pmid_citation="22814541",
+            evidence_pmid="11543737",
         )
     )
 
@@ -252,7 +265,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         isomeric_smiles="CN[C@]1(c2ccccc2Cl)CCCC1=O",
         molecular_formula="C13H16ClNO",
         molecular_weight=237.72,
-        eudismic_role="Eutomer (Rapid Antidepressant)",
+        eudismic_role="Higher-affinity isomer at the NMDA channel (about 5-fold, Ebert 1997)",
     )
     iso_r_ket = StereoisomerNode(
         id="ISO_R_KETAMINE",
@@ -262,7 +275,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         isomeric_smiles="CN[C@@]1(c2ccccc2Cl)CCCC1=O",
         molecular_formula="C13H16ClNO",
         molecular_weight=237.72,
-        eudismic_role="Distomer (Reduced Anesthetic Potency)",
+        eudismic_role="Lower-affinity isomer at the NMDA channel",
     )
     store.add_stereoisomer(iso_s_ket)
     store.add_stereoisomer(iso_r_ket)
@@ -284,7 +297,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
             affinity_type="Ki",
             affinity_unit="nM",
             is_primary_therapeutic=True,
-            evidence_pmid="11152058",
+            evidence_pmid="9311667",
         )
     )
     store.add_binding_relation(
@@ -295,7 +308,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
             affinity_type="Ki",
             affinity_unit="nM",
             is_primary_therapeutic=True,
-            evidence_pmid="11152058",
+            evidence_pmid="9311667",
         )
     )
 
@@ -320,7 +333,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         isomeric_smiles="C[C@H]1COc2c(N3CCN(C)CC3)c(F)cc3c(=O)c(C(=O)O)cn1c23",
         molecular_formula="C18H20FN3O4",
         molecular_weight=361.37,
-        eudismic_role="Eutomer (Active Antibacterial)",
+        eudismic_role="More potent gyrase inhibitor (about 9-fold, Imamura 1987)",
     )
     iso_r_oflox = StereoisomerNode(
         id="ISO_R_OFLOXACIN",
@@ -330,7 +343,7 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         isomeric_smiles="C[C@@H]1COc2c(N3CCN(C)CC3)c(F)cc3c(=O)c(C(=O)O)cn1c23",
         molecular_formula="C18H20FN3O4",
         molecular_weight=361.37,
-        eudismic_role="Distomer (Inactive / Renal Load)",
+        eudismic_role="Less potent gyrase inhibitor",
     )
     store.add_stereoisomer(iso_s_oflox)
     store.add_stereoisomer(iso_r_oflox)
@@ -348,24 +361,182 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         BindingRelation(
             source_isomer_id="ISO_S_OFLOXACIN",
             target_id="TARGET_GYRA",
-            affinity_value=80.0,
+            affinity_value=2158.4,   # 0.78 ug/mL (E. coli gyrase supercoiling) / 361.37 g/mol
             affinity_type="IC50",
             affinity_unit="nM",
             is_primary_therapeutic=True,
-            evidence_pmid="8438781",
+            evidence_pmid="3032098",
         )
     )
     store.add_binding_relation(
         BindingRelation(
             source_isomer_id="ISO_R_OFLOXACIN",
             target_id="TARGET_GYRA",
-            affinity_value=10500.0,
+            affinity_value=20034.9,  # 7.24 ug/mL (E. coli gyrase supercoiling) / 361.37 g/mol
             affinity_type="IC50",
             affinity_unit="nM",
             is_primary_therapeutic=False,
-            steric_clash_observed=True,
-            evidence_pmid="8438781",
+            steric_clash_observed=False,
+            evidence_pmid="3032098",
         )
+    )
+
+    # =========================================================================
+    # 5. CETIRIZINE / LEVOCETIRIZINE
+    # Source: Gillard et al., Mol Pharmacol 2002, 61:391, PMID 11809864 (human H1, [3H]mepyramine
+    # competition): levocetirizine Ki = 3 nM, (S)-cetirizine Ki = 100 nM.
+    # =========================================================================
+    cetirizine = DrugNode(
+        id="DRUG_CETIRIZINE",
+        name="Cetirizine",
+        generic_name="Cetirizine",
+        cas_number="83881-51-0",
+        indication="Allergic rhinitis, urticaria",
+        description="Second-generation H1 antihistamine marketed as a racemate and as the (R)-enantiomer levocetirizine.",
+    )
+    store.add_drug(cetirizine)
+
+    iso_r_cet = StereoisomerNode(
+        id="ISO_R_CETIRIZINE",
+        parent_drug_id="DRUG_CETIRIZINE",
+        name="Levocetirizine ((R)-Cetirizine)",
+        chirality=ChiralityType.R_ENANTIOMER,
+        isomeric_smiles="OC(=O)COCCN1CCN(CC1)[C@H](c1ccccc1)c1ccc(Cl)cc1",
+        molecular_formula="C21H25ClN2O3",
+        molecular_weight=388.9,
+        eudismic_role="Higher-affinity isomer at H1 (Ki 3 nM)",
+    )
+    iso_s_cet = StereoisomerNode(
+        id="ISO_S_CETIRIZINE",
+        parent_drug_id="DRUG_CETIRIZINE",
+        name="Dextrocetirizine ((S)-Cetirizine)",
+        chirality=ChiralityType.S_ENANTIOMER,
+        isomeric_smiles="OC(=O)COCCN1CCN(CC1)[C@@H](c1ccccc1)c1ccc(Cl)cc1",
+        molecular_formula="C21H25ClN2O3",
+        molecular_weight=388.9,
+        eudismic_role="Lower-affinity isomer at H1 (Ki 100 nM)",
+    )
+    store.add_stereoisomer(iso_r_cet)
+    store.add_stereoisomer(iso_s_cet)
+
+    h1_target = TargetNode(
+        id="TARGET_H1",
+        name="Histamine H1 Receptor",
+        gene_symbol="HRH1",
+        uniprot_id="P35367",
+        target_class="G-Protein Coupled Receptor",
+    )
+    store.add_target(h1_target)
+
+    store.add_binding_relation(
+        BindingRelation(
+            source_isomer_id="ISO_R_CETIRIZINE",
+            target_id="TARGET_H1",
+            affinity_value=3.0,
+            affinity_type="Ki",
+            affinity_unit="nM",
+            is_primary_therapeutic=True,
+            evidence_pmid="11809864",
+        )
+    )
+    store.add_binding_relation(
+        BindingRelation(
+            source_isomer_id="ISO_S_CETIRIZINE",
+            target_id="TARGET_H1",
+            affinity_value=100.0,
+            affinity_type="Ki",
+            affinity_unit="nM",
+            is_primary_therapeutic=False,
+            evidence_pmid="11809864",
+        )
+    )
+
+    # =========================================================================
+    # 6. METHADONE  (Levinstein et al., Mol Psychiatry 2024, PMID 38145984:
+    #    rat brain, [3H]DAMGO competition at the mu-opioid receptor)
+    # =========================================================================
+    add_enantiomer_pair(
+        store, "METHADONE", "Methadone", "76-99-3",
+        "Opioid use disorder, chronic pain",
+        "Opioid analgesic marketed as a racemate; (R)-methadone is levomethadone and (S)-methadone is esmethadone.",
+        isomers={
+            "R": {"name": "Levomethadone ((R)-Methadone)", "smiles": "CCC(=O)C(C[C@@H](C)N(C)C)(c1ccccc1)c1ccccc1",
+                  "role": "Higher-affinity isomer at the mu-opioid receptor (Ki 7.5 nM)"},
+            "S": {"name": "Esmethadone ((S)-Methadone)", "smiles": "CCC(=O)C(C[C@H](C)N(C)C)(c1ccccc1)c1ccccc1",
+                  "role": "Lower-affinity isomer at the mu-opioid receptor (Ki 60.5 nM)"},
+        },
+        target={"id": "OPRM1", "name": "Mu-type opioid receptor", "gene": "OPRM1", "uniprot": "P35372",
+                "class": "G-Protein Coupled Receptor"},
+        bindings={
+            "R": {"type": "Ki", "value": 7.5, "pmid": "38145984", "primary": True},
+            "S": {"type": "Ki", "value": 60.5, "pmid": "38145984"},
+        },
+    )
+
+    # =========================================================================
+    # 7. BACLOFEN  (Bowery et al., Br J Pharmacol, PMID 9142424: displacement of saturable
+    #    [3H]baclofen binding, rat brain synaptic membranes; (-) = R, (+) = S)
+    # =========================================================================
+    add_enantiomer_pair(
+        store, "BACLOFEN", "Baclofen", "1134-47-0",
+        "Spasticity",
+        "GABA-B receptor agonist marketed as a racemate; the (R)-enantiomer is arbaclofen.",
+        isomers={
+            "R": {"name": "Arbaclofen ((R)-Baclofen)", "smiles": "NC[C@H](CC(=O)O)c1ccc(Cl)cc1",
+                  "role": "Higher-affinity isomer at GABA-B (IC50 0.04 uM)"},
+            "S": {"name": "(S)-Baclofen", "smiles": "NC[C@@H](CC(=O)O)c1ccc(Cl)cc1",
+                  "role": "Lower-affinity isomer at GABA-B (IC50 33 uM)"},
+        },
+        target={"id": "GABBR1", "name": "Gamma-aminobutyric acid type B receptor subunit 1", "gene": "GABBR1",
+                "uniprot": "Q9UBS5", "class": "G-Protein Coupled Receptor"},
+        bindings={
+            "R": {"type": "IC50", "value": 40.0, "pmid": "9142424", "primary": True},
+            "S": {"type": "IC50", "value": 33000.0, "pmid": "9142424"},
+        },
+    )
+
+    # =========================================================================
+    # 8. TRAMADOL  (Raffa et al., J Pharmacol Exp Ther 1993, PMID 8229760: Ki at the mu receptor;
+    #    (+) = (1R,2R), (-) = (1S,2S))
+    # =========================================================================
+    add_enantiomer_pair(
+        store, "TRAMADOL", "Tramadol", "27203-92-5",
+        "Moderate to moderately severe pain",
+        "Analgesic marketed as a racemate of the (1R,2R) and (1S,2S) enantiomers. Both stereocentres change together, so 'R' means (1R,2R) and 'S' means (1S,2S).",
+        isomers={
+            "R": {"name": "(+)-Tramadol ((1R,2R)-Tramadol)", "smiles": "COc1cccc(c1)[C@@]1(O)CCCC[C@@H]1CN(C)C",
+                  "role": "Higher-affinity isomer at the mu-opioid receptor (Ki 1.33 uM)"},
+            "S": {"name": "(-)-Tramadol ((1S,2S)-Tramadol)", "smiles": "COc1cccc(c1)[C@]1(O)CCCC[C@H]1CN(C)C",
+                  "role": "Lower-affinity isomer at the mu-opioid receptor (Ki 24.8 uM)"},
+        },
+        target={"id": "OPRM1", "name": "Mu-type opioid receptor", "gene": "OPRM1", "uniprot": "P35372",
+                "class": "G-Protein Coupled Receptor"},
+        bindings={
+            "R": {"type": "Ki", "value": 1330.0, "pmid": "8229760", "primary": True},
+            "S": {"type": "Ki", "value": 24800.0, "pmid": "8229760"},
+        },
+    )
+
+    # =========================================================================
+    # 9. ROPIVACAINE  (Wang et al., Molecules 2026, PMID 43176854: whole-cell patch clamp,
+    #    CHO cells expressing human Nav1.5). Small enantioselectivity (about 1.4-fold).
+    # =========================================================================
+    add_enantiomer_pair(
+        store, "ROPIVACAINE", "Ropivacaine", "84057-95-4",
+        "Local and regional anesthesia",
+        "Amide local anesthetic developed as the pure (S)-enantiomer.",
+        isomers={
+            "S": {"name": "Ropivacaine ((S)-Ropivacaine)", "smiles": "CCCN1CCCC[C@H]1C(=O)Nc1c(C)cccc1C",
+                  "role": "Marketed isomer; stronger Nav1.5 inhibitor (IC50 4.59 uM)"},
+            "R": {"name": "(R)-Ropivacaine (dextroisomer)", "smiles": "CCCN1CCCC[C@@H]1C(=O)Nc1c(C)cccc1C",
+                  "role": "Weaker Nav1.5 inhibitor (IC50 6.39 uM)"},
+        },
+        target={"id": "SCN5A", "name": "Sodium channel protein type 5 subunit alpha (Nav1.5)", "gene": "SCN5A",
+                "uniprot": "Q14524", "class": "Voltage-Gated Sodium Channel"},
+        bindings={
+            "S": {"type": "IC50", "value": 4590.0, "pmid": "43176854", "primary": True},
+            "R": {"type": "IC50", "value": 6390.0, "pmid": "43176854"},
+        },
     )
 
     return store

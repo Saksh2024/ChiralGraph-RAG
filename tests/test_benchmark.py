@@ -1,0 +1,269 @@
+"""
+tests/test_benchmark.py
+───────────────────────
+Guards that keep the benchmark computed from real outputs.
+"""
+
+import ast
+from pathlib import Path
+
+import pytest
+from rdkit import Chem
+
+from src.engine import ThinkOnGraphRetriever, PharmacologicalReasoner
+from src.engine.reasoner import SARReport
+from src.evaluation import BenchmarkRunner, get_benchmark_queries
+from src.evaluation.dataset import VERIFIED_SOURCES
+from src.evaluation.benchmark import EvaluationResult, score_chiral
+from src.evaluation.metrics import (
+    AffinityClaim,
+    classify_chunk,
+    extract_affinities,
+    is_hallucinated,
+    is_isomer_hallucinated,
+    wilson_interval,
+    within_tolerance,
+)
+from src.graph import InMemoryGraphStore, seed_stereochemical_knowledge_graph
+from src.vector import LiteratureChunk, get_default_literature_corpus
+
+BENCHMARK_SRC = Path(__file__).resolve().parents[1] / "src" / "evaluation" / "benchmark.py"
+FLAG_WORDS = ("hallucinated", "discriminated", "matched", "correct", "passed")
+
+
+# ── 1. No literal result flags ──────────────────────────────────────────────
+
+def test_benchmark_has_no_literal_result_flags():
+    tree = ast.parse(BENCHMARK_SRC.read_text(encoding="utf-8"))
+    offenders = []
+    for node in ast.walk(tree):
+        targets, value = [], None
+        if isinstance(node, ast.Assign):
+            targets, value = node.targets, node.value
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            targets, value = [node.target], node.value
+        elif isinstance(node, ast.keyword) and node.arg:
+            # keyword arguments such as EvaluationResult(naive_rag_hallucinated=True)
+            if any(w in node.arg for w in FLAG_WORDS) and isinstance(node.value, ast.Constant) \
+                    and isinstance(node.value.value, bool):
+                offenders.append(node.arg)
+            continue
+        for t in targets:
+            name = t.id if isinstance(t, ast.Name) else getattr(t, "attr", "")
+            if any(w in name for w in FLAG_WORDS) and isinstance(value, ast.Constant) \
+                    and isinstance(value.value, bool):
+                offenders.append(name)
+    assert offenders == [], f"literal result flags found: {offenders}"
+
+
+# ── 2. Naive result must respond to the corpus ──────────────────────────────
+
+def test_naive_result_changes_when_corpus_changes():
+    full = BenchmarkRunner().run_benchmark()["metrics"]["naive_rag"]
+    empty = BenchmarkRunner(corpus=[]).run_benchmark()["metrics"]["naive_rag"]
+    assert empty["affinity_correct_rate"]["count"] == 0
+    assert empty["mean_recall"] == 0.0
+    assert full["mean_recall"] > empty["mean_recall"]
+    assert full["hallucination_rate"]["count"] > empty["hallucination_rate"]["count"]
+
+
+def test_naive_isomer_contamination_depends_on_wrong_isomer_chunks():
+    corpus = get_default_literature_corpus()
+    full = BenchmarkRunner(corpus=corpus).run_benchmark()["metrics"]["naive_rag"]
+    # Remove every (R)-tagged chunk: (S)-target queries can no longer pick up wrong-isomer evidence,
+    # but (R)-target queries lose their own evidence.
+    no_r = [c for c in corpus if c.target_chirality != "R"]
+    reduced = BenchmarkRunner(corpus=no_r).run_benchmark()
+    r_cases = [c for c in reduced["detailed_case_results"] if c["target_chirality"] == "S"]
+    assert all(not c["naive_rag_isomer_hallucinated"] for c in r_cases)
+    assert full["isomer_only_hallucination_rate"]["count"] > 0
+
+
+# ── 3. A deliberately wrong dossier must be flagged ─────────────────────────
+
+def _query(compound, chirality):
+    return next(q for q in get_benchmark_queries()
+                if q.compound == compound and q.target_chirality == chirality)
+
+
+def test_wrong_dossier_is_flagged_as_hallucinated():
+    q = _query("Cetirizine", "S")  # truth Ki = 100 nM; (R) is 3 nM
+    corpus = get_default_literature_corpus()
+    dossier = ThinkOnGraphRetriever().retrieve(q.query, chirality="S", top_k_lit=4)
+
+    # Corrupt the evidence: hand the generator the (R)-isomer chunk for an (S) query
+    wrong_chunk = next(c for c in corpus if c.chunk_id == "LIT_CET_001")
+    from src.vector import ScoredChunk
+    dossier.literature_evidence = [ScoredChunk(chunk=wrong_chunk, score=1.0)]
+
+    # Corrupt the report: attribute the (R) value (3 nM) to the (S) isomer
+    report = PharmacologicalReasoner(llm_provider="mock").generate_dossier(dossier)
+    for row in report.target_affinity_breakdown:
+        if row["chirality"] == "S":
+            row["affinity"] = "Ki = 3.0 nM"
+
+    scored = score_chiral(q, dossier, report, corpus)
+    assert scored["hallucinated"] is True
+    assert scored["isomer_hallucinated"] is True
+    assert scored["affinity_matched"] is False
+
+
+def test_correct_report_is_not_flagged_by_the_isomer_check():
+    q = _query("Cetirizine", "S")
+    dossier = ThinkOnGraphRetriever().retrieve(q.query, chirality="S", top_k_lit=4)
+    report = PharmacologicalReasoner(llm_provider="mock").generate_dossier(dossier)
+    scored = score_chiral(q, dossier, report, get_default_literature_corpus())
+    assert scored["affinity_matched"] is True
+    assert scored["isomer_hallucinated"] is False
+
+
+# ── 4. Metric unit tests ────────────────────────────────────────────────────
+
+def _claim(owner_chirality, compound="Citalopram", value=1.1):
+    return AffinityClaim(kind="Ki", value_nm=value, owner_chirality=owner_chirality,
+                         owner_compound=compound, source="t")
+
+
+def test_hallucination_definition_true_cases():
+    # a value owned by the other isomer, attributed to the target
+    assert is_hallucinated([_claim("R")], "Citalopram", "S") is True
+    assert is_isomer_hallucinated([_claim("R")], "Citalopram", "S") is True
+    # a value from a different compound
+    assert is_hallucinated([_claim("S", compound="Ketamine")], "Citalopram", "S") is True
+    assert is_isomer_hallucinated([_claim("S", compound="Ketamine")], "Citalopram", "S") is False
+
+
+def test_hallucination_definition_false_cases():
+    assert is_hallucinated([_claim("S")], "Citalopram", "S") is False
+    assert is_hallucinated([], "Citalopram", "S") is False
+
+
+def test_extract_affinities_and_units():
+    assert extract_affinities("binds with Ki = 1.1 nM and IC50 = 3.9 uM") == [("Ki", 1.1), ("IC50", 3900.0)]
+    assert extract_affinities("no numbers here") == []
+    assert within_tolerance(105.0, 100.0) and not within_tolerance(110.0, 100.0)
+
+
+def test_classify_chunk_categories():
+    def chunk(compound, tag):
+        return LiteratureChunk(chunk_id="x", compound_name=compound, target_chirality=tag, title="t", text="t")
+    assert classify_chunk(chunk("Ketamine", "S"), "Ketamine", "S") == "on_target"
+    assert classify_chunk(chunk("Ketamine", "R"), "Ketamine", "S") == "wrong_isomer"
+    assert classify_chunk(chunk("Ketamine", "RS"), "Ketamine", "S") == "unresolved"
+    assert classify_chunk(chunk("Citalopram", "S"), "Ketamine", "S") == "wrong_compound"
+
+
+def test_wilson_interval_bounds():
+    lo, hi = wilson_interval(4, 4)
+    assert hi == 100.0 and 0 < lo < 100
+    assert wilson_interval(0, 0) == (0.0, 0.0)
+
+
+# ── 5. Runner output and data integrity ─────────────────────────────────────
+
+def test_runner_reports_scope_and_definition():
+    s = BenchmarkRunner().run_benchmark()
+    assert "clinical safety" in s["scope"]
+    assert "different isomer" in s["hallucination_definition"]
+    assert s["total_benchmark_queries"] == len(get_benchmark_queries())
+    EvaluationResult(**s["detailed_case_results"][0])
+
+
+def test_every_query_has_a_source_and_a_gold_chunk():
+    corpus = get_default_literature_corpus()
+    for q in get_benchmark_queries():
+        assert q.source
+        gold = [c for c in corpus if classify_chunk(c, q.compound, q.target_chirality) == "on_target"]
+        assert gold, f"{q.id}: no on-target chunk in the corpus"
+
+
+def test_seeded_smiles_match_declared_chirality():
+    """Every stereocentre of an isomer carries the declared label (tramadol has two, both change together)."""
+    store = InMemoryGraphStore()
+    seed_stereochemical_knowledge_graph(store)
+    for iso in store.isomers.values():
+        centers = Chem.FindMolChiralCenters(Chem.MolFromSmiles(iso.isomeric_smiles), useLegacyImplementation=False)
+        assert centers, iso.id
+        assert {c[1] for c in centers} == {iso.chirality.value}, iso.id
+
+
+def test_every_pmid_in_the_seed_and_corpus_is_a_verified_source():
+    store = InMemoryGraphStore()
+    seed_stereochemical_knowledge_graph(store)
+    used = set()
+    for _, _, data in store.graph.edges(data=True):
+        d = data.get("data") or {}
+        for key in ("evidence_pmid", "pmid_citation"):
+            if d.get(key):
+                used.add(d[key])
+    used |= {c.pmid for c in get_default_literature_corpus() if c.pmid}
+    assert used, "no PMIDs found"
+    assert used <= set(VERIFIED_SOURCES), f"unverified PMIDs: {sorted(used - set(VERIFIED_SOURCES))}"
+
+
+def test_ground_truth_matches_the_graph_value_for_each_query():
+    """Catches typos between the dataset and the seed: both were entered from the same cited sources."""
+    store = InMemoryGraphStore()
+    seed_stereochemical_knowledge_graph(store)
+    for q in get_benchmark_queries():
+        profile = store.find_chiral_disparity(q.compound)
+        values = [
+            b["affinity"]["affinity_value"]
+            for p in profile["isomeric_profiles"] if p["isomer"]["chirality"] == q.target_chirality
+            for b in p["target_bindings"] if b["target"]["gene_symbol"] == q.target_gene
+        ]
+        assert values, q.id
+        assert any(within_tolerance(v, q.ground_truth_affinity_nm, 0.001) for v in values), q.id
+
+
+def test_benchmark_covers_nine_drugs_and_both_isomers():
+    qs = get_benchmark_queries()
+    assert len({q.compound for q in qs}) >= 9
+    assert all(q.verified and q.source_pmid in VERIFIED_SOURCES for q in qs)
+
+
+def test_retriever_resolves_isomer_specific_names():
+    r = ThinkOnGraphRetriever()
+    assert r._extract_query_metadata("Is escitalopram safer?") == ("Citalopram", "S")
+    assert r._extract_query_metadata("levocetirizine affinity") == ("Cetirizine", "R")
+    assert r._extract_query_metadata("Cetirizine overview")[0] == "Cetirizine"
+    assert r._extract_query_metadata("How tightly does esmethadone bind?") == ("Methadone", "S")
+
+
+# ── 6. Compound filter (version 2) ──────────────────────────────────────────
+
+def test_store_compound_filter_keeps_only_that_compound():
+    from src.vector import InMemoryVectorStore
+    store = InMemoryVectorStore()
+    store.add_documents(get_default_literature_corpus())
+    plain = store.search("methadone mu opioid receptor", top_k=10)
+    assert len({h.chunk.compound_name for h in plain}) > 1          # default: no compound filter
+    only = store.search("methadone mu opioid receptor", top_k=10, compound_filter="Methadone")
+    assert only and {h.chunk.compound_name for h in only} == {"Methadone"}
+
+
+def test_compound_guardrail_is_off_by_default_and_changes_the_evidence():
+    q = _query("Methadone", "R")
+    v1 = ThinkOnGraphRetriever().retrieve(q.query, chirality="R", top_k_lit=4)
+    v2 = ThinkOnGraphRetriever(compound_guardrail=True).retrieve(q.query, chirality="R", top_k_lit=4)
+    assert any(s.chunk.compound_name != "Methadone" for s in v1.literature_evidence)
+    assert v2.literature_evidence
+    assert all(s.chunk.compound_name == "Methadone" for s in v2.literature_evidence)
+    assert all(s.chunk.target_chirality in ("R", "RS", "ALL") for s in v2.literature_evidence)
+
+
+def test_compound_guardrail_returns_nothing_for_an_unknown_drug():
+    r = ThinkOnGraphRetriever(compound_guardrail=True)
+    dossier = r.retrieve("What does the mystery compound zorbanil do to (R) receptors?", chirality="R")
+    assert dossier.literature_evidence == []
+
+
+def test_benchmark_records_both_chiralgraph_versions():
+    s = BenchmarkRunner().run_benchmark()
+    m = s["metrics"]
+    assert {"naive_rag", "chiralgraph_rag", "chiralgraph_rag_compound_filter"} <= set(m)
+    assert len(s["detailed_case_results_compound_filter"]) == s["total_benchmark_queries"]
+    # version 2 can no longer carry other compounds' chunks, version 1 can
+    assert sum(r["chiralgraph_rag_retrieval"]["wrong_compound"] for r in s["detailed_case_results_compound_filter"]) == 0
+    assert sum(r["chiralgraph_rag_retrieval"]["wrong_compound"] for r in s["detailed_case_results"]) > 0
+    assert m["chiralgraph_rag_compound_filter"]["hallucination_rate"]["count"] <= m["chiralgraph_rag"]["hallucination_rate"]["count"]
