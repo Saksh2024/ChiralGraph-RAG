@@ -5,7 +5,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 [![RDKit](https://img.shields.io/badge/RDKit-2023.9+-green.svg)](https://www.rdkit.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.109+-teal.svg)](https://fastapi.tiangolo.com/)
-[![Tests](https://img.shields.io/badge/Tests-44%20Passed-brightgreen.svg)]()
+[![Tests](https://img.shields.io/badge/Tests-52%20Passed-brightgreen.svg)]()
 [![License](https://img.shields.io/badge/License-MIT-purple.svg)]()
 
 ---
@@ -19,7 +19,7 @@ Conventional Large Language Models (LLMs) and dense vector embeddings operate on
   * **Thalidomide**: the $(S)$-enantiomer binds the thalidomide-binding domain of Cereblon ($CRBN$) about 6-fold more tightly than $(R)$ ($K_d = 3.5\ \mu\text{M}$ vs. $20\ \mu\text{M}$ by ITC) and caused greater teratogenic effects on zebrafish fins (Mori et al. 2018). CRBN binding leads to degradation of SALL4, which is linked to limb defects.
   * **Citalopram vs. Escitalopram**: the $(S)$-enantiomer inhibits the human serotonin transporter with $K_i = 1.1\text{ nM}$ and is about 30-fold more potent than $(R)$-citalopram (Owens et al. 2001).
   * **Ofloxacin vs. Levofloxacin**: the $(S)$-isomer inhibits $E.\ coli$ DNA gyrase with $\text{IC}_{50} = 0.78\ \mu\text{g/mL}$ against $7.24\ \mu\text{g/mL}$ for the $(R)$-isomer, about 9-fold (Imamura et al. 1987).
-* **Naive RAG Failure Mode**: A retriever with no isomer awareness can return literature about the wrong isomer and hand its affinity values to a generator as if they described the target isomer. In the benchmark below, an unfiltered lexical baseline did this in 15 of 17 queries (88.2%).
+* **Naive RAG Failure Mode**: A retriever with no isomer awareness can return literature about the wrong isomer and hand its affinity values to a generator as if they described the target isomer. In the benchmark below, an unfiltered lexical baseline did this in 23 of 25 queries (92.0%).
 
 ### The Solution: ChiralGraph-RAG
 ChiralGraph-RAG introduces a 4-tier hybrid architecture:
@@ -69,30 +69,36 @@ flowchart TD
 
 ## Quantitative Benchmark Results
 
-**What this measures.** Retrieval isolation and affinity attribution, scored against ground truth declared in [`src/evaluation/dataset.py`](src/evaluation/dataset.py), on a small author-curated corpus (21 literature chunks) and knowledge graph (9 drugs, 17 queries: both enantiomers of 8 drugs plus escitalopram). It does not measure clinical safety. The baseline is an unfiltered lexical (Jaccard) retriever over the same chunks, not a dense-embedding RAG. No LLM output is scored.
+**What this measures.** Retrieval isolation and affinity attribution, scored against ground truth declared in [`src/evaluation/dataset.py`](src/evaluation/dataset.py), on a small author-curated corpus (29 literature chunks) and knowledge graph (12 drugs, 25 queries: both enantiomers of 11 drugs plus escitalopram, with amisulpride measured at two targets). It does not measure clinical safety. The baseline is an unfiltered lexical (Jaccard) retriever over the same chunks, not a dense-embedding RAG. No LLM output is scored.
 
-**Ground truth.** Every value comes from a cited paper whose Europe PMC record was checked; the citations are in `VERIFIED_SOURCES` in the dataset file and a test requires every PMID in the graph and corpus to be listed there. Two values needed extra checking and both are now grounded: the thalidomide Kd values (3.5 and 20.0 uM, ITC) are printed with their units in Supplementary Fig. 2 of Mori 2018 (legend and summary table, checked on the rendered page), and the ofloxacin IC50s are stated in ug/mL in Imamura 1987 and divided by MW 361.37 g/mol (levofloxacin is the (-)-(S) isomer; a hemihydrate weighing would shift the values about 2.4%, inside the 5% tolerance). Only the (S) value is available for citalopram, so there is one citalopram query. Earlier versions of the seed data held values with no source (for example a 250 nM thalidomide Kd that is the racemate figure from Fischer 2014, and PMIDs that pointed to unrelated papers); those were removed.
+**Ground truth.** Every value comes from a cited paper whose Europe PMC record was checked; the citations are in `VERIFIED_SOURCES` in the dataset file and a test requires every PMID in the graph and corpus to be listed there. Each pair is taken from one paper and one assay, so the two isomers are compared like for like. Two values needed extra checking and both are now grounded: the thalidomide Kd values (3.5 and 20.0 uM, ITC) are printed with their units in Supplementary Fig. 2 of Mori 2018 (legend and summary table, checked on the rendered page), and the ofloxacin IC50s are stated in ug/mL in Imamura 1987 and divided by MW 361.37 g/mol (levofloxacin is the (-)-(S) isomer; a hemihydrate weighing would shift the values about 2.4%, inside the 5% tolerance). Only the (S) value is available for citalopram, so there is one citalopram query. Earlier versions of the seed data held values with no source (for example a 250 nM thalidomide Kd that is the racemate figure from Fischer 2014, and PMIDs that pointed to unrelated papers); those were removed.
 
-**Definition.** A system hallucinates on a query when the evidence it would hand to a generator, attributed to the target isomer, contains a binding-affinity value that belongs to a different isomer or a different compound. The isomer-only variant counts only values from the other isomer of the same compound.
+Three pairs were added in the second round, each from the abstract of one paper: fluoxetine (Hess 2011; Kd 4.4 nM for (S) and 5.2 nM for (R) at human SERT, which the paper reports as equipotent, so this pair tests attribution rather than potency), bupivacaine (Franqueza 1997; Kd 4.1 uM for (R) and 27.3 uM for (S) on hKv1.5 by whole-cell voltage clamp) and amisulpride (Hopkins 2021; D2 Ki 4.0 nM for (S) and 140 nM for (R), 5-HT7 Ki 47 nM for (R) and 1900 nM for (S), so the stronger isomer flips between the two targets). The four amisulpride queries share one source and are not independent.
 
-Run on 2026-12-14 with `python -m src.evaluation.benchmark` (full output in [`docs/benchmark_results.json`](docs/benchmark_results.json)); top-k = 4, affinity tolerance 5%. Counts are out of 17 queries; the bracket is a 95% Wilson interval. The two queries of each pair are not independent.
+**Definition.** A system hallucinates on a query when the evidence it would hand to a generator, attributed to the target isomer, contains a binding-affinity value that belongs to a different isomer or a different compound. The isomer-only variant counts only values from the other isomer of the same compound. Isomer discrimination is reported two ways. The strict version counts any same-compound racemate (RS) chunk in the results against the system. The racemate-labelled version does not count a racemate chunk that the system returned labelled as not isomer-specific (see below); other-isomer chunks are never forgiven.
+
+Run on 2026-12-15 with `python -m src.evaluation.benchmark` (full output in [`docs/benchmark_results.json`](docs/benchmark_results.json)); top-k = 4, affinity tolerance 5%. Counts are out of 25 queries; the bracket is a 95% Wilson interval. The two queries of each pair are not independent.
 
 | Metric | Naive (unfiltered lexical) | ChiralGraph-RAG v1 (isomer filter) | ChiralGraph-RAG v2 (isomer + compound filter) |
 | :--- | :---: | :---: | :---: |
-| Isomer discrimination (target-isomer evidence found, no other-isomer or unseparated evidence) | 1/17 (5.9%) [1.0, 27.0] | 13/17 (76.5%) [52.7, 90.4] | 14/17 (82.4%) [59.0, 93.8] |
-| Isomer-conflation hallucination (value from the other isomer) | 15/17 (88.2%) [65.7, 96.7] | 0/17 (0.0%) [0.0, 18.4] | 0/17 (0.0%) [0.0, 18.4] |
-| Any-source hallucination (also counts values from other compounds) | 17/17 (100.0%) [81.6, 100.0] | 17/17 (100.0%) [81.6, 100.0] | 0/17 (0.0%) [0.0, 18.4] |
-| Target-isomer affinity correct (within 5%) | 13/17 (76.5%) [52.7, 90.4] | 17/17 (100.0%) [81.6, 100.0] | 17/17 (100.0%) [81.6, 100.0] |
-| Mean precision@4 / mean recall of target-isomer chunks | 0.25 / 0.97 | 0.22 / 0.85 | 0.92 / 1.00 |
+| Isomer discrimination, strict (target-isomer evidence found, no other-isomer or racemate evidence) | 1/25 (4.0%) [0.7, 19.5] | 24/25 (96.0%) [80.5, 99.3] | 22/25 (88.0%) [70.0, 95.8] |
+| Isomer discrimination, racemate chunks labelled | 1/25 (4.0%) [0.7, 19.5] | 25/25 (100.0%) [86.7, 100.0] | 25/25 (100.0%) [86.7, 100.0] |
+| Isomer-conflation hallucination (value from the other isomer) | 23/25 (92.0%) [75.0, 97.8] | 0/25 (0.0%) [0.0, 13.3] | 0/25 (0.0%) [0.0, 13.3] |
+| Any-source hallucination (also counts values from other compounds) | 25/25 (100.0%) [86.7, 100.0] | 25/25 (100.0%) [86.7, 100.0] | 0/25 (0.0%) [0.0, 13.3] |
+| Target-isomer affinity correct (within 5%) | 18/25 (72.0%) [52.4, 85.7] | 25/25 (100.0%) [86.7, 100.0] | 25/25 (100.0%) [86.7, 100.0] |
+| Mean precision@4 / mean recall of target-isomer chunks | 0.29 / 0.98 | 0.29 / 0.98 | 0.95 / 1.00 |
 
 Two versions of ChiralGraph-RAG are recorded. **v1** filters retrieved literature by isomer only. **v2** also restricts it to the compound named in the query (`ThinkOnGraphRetriever(compound_guardrail=True)`; a query that names no known drug then retrieves nothing). v2 is the default, and the API and UI use it; v1 is built explicitly (`compound_guardrail=False`) and kept for comparison.
 
 Reading the table honestly:
-* **v1:** the isomer filter removed other-isomer evidence in every query, but it does not remove other-compound evidence, so the top-4 contains chunks about other drugs in every query. That is why v1's any-source rate is 100% and its precision@4 is no better than the baseline's. Its recall is also lower than the baseline's (0.85 vs 0.97): both tramadol queries retrieved no tramadol chunk, because the fixed query template shares words such as "binding" with other drugs' chunks and the lexical scorer favours them.
-* **v2:** adding the compound filter removed every other-drug chunk (any-source hallucination 0/17), raised precision@4 to 0.92 and recall to 1.00. Take the retrieval numbers with care: this corpus has only one or two chunks per drug and isomer, so after both filters almost nothing is left to rank. The result shows the filter does what it is meant to do, not that retrieval would stay this clean on a large corpus with many chunks per drug.
-* **What neither version fixes:** three queries (the two thalidomide queries and citalopram) were still not discriminated in v2, because a chunk tagged RS (a racemate or an unseparated mixture) is the right compound and passes the isomer filter.
-* ChiralGraph-RAG reads affinities from the curated graph, which was entered from the same cited sources as the ground truth. 17/17 shows the pipeline returns the stored value for the right isomer; it does not independently re-measure the pharmacology.
-* The ropivacaine pair is only about 1.4-fold apart, so it tests value attribution with close values.
+* **v1:** the isomer filter removed other-isomer evidence in every query, but it does not remove other-compound evidence, so the top-4 contains chunks about other drugs in every query. That is why v1's any-source rate is 100% and its precision@4 is no better than the baseline's.
+* **v2:** adding the compound filter removed every other-drug chunk (any-source hallucination 0/25) and raised precision@4 to 0.95 and recall to 1.00. Take the retrieval numbers with care: this corpus has only one or two chunks per drug, isomer and target, so after both filters almost nothing is left to rank. The result shows the filter does what it is meant to do, not that retrieval would stay this clean on a large corpus with many chunks per drug.
+* **Strict discrimination looks better for v1 (24/25) than for v2 (22/25). That is an artifact, not a v1 advantage.** v1's top-4 is filled with other drugs' chunks, which crowds out the same-drug racemate chunk that the strict metric penalises; v2 retrieves that chunk, so it is penalised.
+* **Search query.** The literature query is built from the user's own question, the resolved drug and isomer, and the target names and gene symbols the graph holds for that drug, not from a fixed template. Measured on the earlier 17-query set, replacing the old fixed template raised v1 recall from 0.85 to 1.00 (both tramadol queries now find their chunk) and v1 strict discrimination from 13/17 to 15/17, and left v2 unchanged.
+* **Racemate chunks.** Many papers and marketed drugs use the 50:50 mixture, and a value measured on the mixture is neither the (R) nor the (S) value. Such chunks (tag RS) are kept and labelled rather than dropped: each retrieved chunk carries `isomer_match`, the report lists them with a guardrail flag, and the UI marks them "racemate / not isomer-specific". Three queries (the two thalidomide queries and citalopram) return one in v2, which is why v2's strict score is 22/25. The racemate-labelled row does not count a labelled racemate chunk against the system and is 25/25 for both versions, but that is close to structural: any RS chunk retrieved under an isomer filter is labelled, so the row reduces to "the target isomer's chunk was found and no other-isomer chunk came with it". The label is the author's RS tag passed through; nothing reads the text and recognises a mixture, and no LLM output is scored. The strict row is kept for that reason.
+* ChiralGraph-RAG reads affinities from the curated graph, which was entered from the same cited sources as the ground truth. 25/25 shows the pipeline returns the stored value for the right isomer; it does not independently re-measure the pharmacology.
+* The hallucination definition checks which isomer and compound own a value, not which target it was measured at. An (S)-amisulpride chunk about 5-HT7 is not the answer to a D2 question, but only the affinity-correct row (which does check the target) catches that.
+* The ropivacaine pair is only about 1.4-fold apart and the fluoxetine pair about 1.2-fold (reported as equipotent), so they test value attribution with close values.
 
 ## Quick Start
 
@@ -120,54 +126,62 @@ The system supports two execution backends:
 ```bash
 python -m pytest -v
 ```
-All 44 integration and unit tests pass (one deprecation warning from the FastAPI test client):
+All 52 integration and unit tests pass (one deprecation warning from the FastAPI test client):
 ```text
-tests/test_api.py::test_root_ui_endpoint PASSED                          [  2%]
-tests/test_api.py::test_health_endpoint PASSED                           [  4%]
-tests/test_api.py::test_cheminformatics_analyze PASSED                   [  6%]
-tests/test_api.py::test_graph_drug_endpoint PASSED                       [  9%]
-tests/test_api.py::test_rag_query_endpoint PASSED                        [ 11%]
-tests/test_api.py::test_rag_query_for_unknown_drug_is_not_verified PASSED [ 13%]
-tests/test_api.py::test_evaluation_benchmark_endpoint PASSED             [ 15%]
-tests/test_benchmark.py::test_benchmark_has_no_literal_result_flags PASSED [ 18%]
-tests/test_benchmark.py::test_naive_result_changes_when_corpus_changes PASSED [ 20%]
-tests/test_benchmark.py::test_naive_isomer_contamination_depends_on_wrong_isomer_chunks PASSED [ 22%]
-tests/test_benchmark.py::test_wrong_dossier_is_flagged_as_hallucinated PASSED [ 25%]
-tests/test_benchmark.py::test_correct_report_is_not_flagged_by_the_isomer_check PASSED [ 27%]
-tests/test_benchmark.py::test_hallucination_definition_true_cases PASSED [ 29%]
-tests/test_benchmark.py::test_hallucination_definition_false_cases PASSED [ 31%]
-tests/test_benchmark.py::test_extract_affinities_and_units PASSED        [ 34%]
-tests/test_benchmark.py::test_classify_chunk_categories PASSED           [ 36%]
-tests/test_benchmark.py::test_wilson_interval_bounds PASSED              [ 38%]
-tests/test_benchmark.py::test_runner_reports_scope_and_definition PASSED [ 40%]
-tests/test_benchmark.py::test_every_query_has_a_source_and_a_gold_chunk PASSED [ 43%]
-tests/test_benchmark.py::test_seeded_smiles_match_declared_chirality PASSED [ 45%]
-tests/test_benchmark.py::test_every_pmid_in_the_seed_and_corpus_is_a_verified_source PASSED [ 47%]
-tests/test_benchmark.py::test_ground_truth_matches_the_graph_value_for_each_query PASSED [ 50%]
-tests/test_benchmark.py::test_benchmark_covers_nine_drugs_and_both_isomers PASSED [ 52%]
-tests/test_benchmark.py::test_retriever_resolves_isomer_specific_names PASSED [ 54%]
-tests/test_benchmark.py::test_store_compound_filter_keeps_only_that_compound PASSED [ 56%]
-tests/test_benchmark.py::test_compound_guardrail_is_on_by_default_and_changes_the_evidence PASSED [ 59%]
-tests/test_benchmark.py::test_compound_guardrail_returns_nothing_for_an_unknown_drug PASSED [ 61%]
-tests/test_benchmark.py::test_benchmark_records_both_chiralgraph_versions PASSED [ 63%]
-tests/test_cheminformatics.py::test_cip_stereocenter_detection PASSED    [ 65%]
-tests/test_cheminformatics.py::test_stereoisomer_enumeration PASSED      [ 68%]
-tests/test_cheminformatics.py::test_3d_conformer_generation PASSED       [ 70%]
-tests/test_cheminformatics.py::test_ketamine_and_ofloxacin_chirality PASSED [ 72%]
-tests/test_graph.py::test_seed_graph_stats PASSED                        [ 75%]
-tests/test_graph.py::test_thalidomide_disparity PASSED                   [ 77%]
-tests/test_graph.py::test_citalopram_disparity PASSED                    [ 79%]
-tests/test_graph.py::test_ketamine_disparity PASSED                      [ 81%]
-tests/test_graph.py::test_ofloxacin_disparity PASSED                     [ 84%]
-tests/test_retriever.py::test_retriever_thalidomide_dossier PASSED       [ 86%]
-tests/test_retriever.py::test_reasoner_sar_report_generation PASSED      [ 88%]
-tests/test_retriever.py::test_racemate_chunks_are_kept_but_flagged PASSED [ 90%]
-tests/test_retriever.py::test_flags_reach_the_report_and_literature_list PASSED [ 93%]
-tests/test_retriever.py::test_query_naming_no_known_drug_fails_the_guardrail PASSED [ 95%]
-tests/test_retriever.py::test_reasoner_rechecks_a_dossier_whose_evidence_was_altered PASSED [ 97%]
+tests/test_api.py::test_root_ui_endpoint PASSED                          [  1%]
+tests/test_api.py::test_health_endpoint PASSED                           [  3%]
+tests/test_api.py::test_cheminformatics_analyze PASSED                   [  5%]
+tests/test_api.py::test_graph_drug_endpoint PASSED                       [  7%]
+tests/test_api.py::test_rag_query_endpoint PASSED                        [  9%]
+tests/test_api.py::test_rag_query_for_unknown_drug_is_not_verified PASSED [ 11%]
+tests/test_api.py::test_evaluation_benchmark_endpoint PASSED             [ 13%]
+tests/test_api.py::test_presets_cover_every_benchmark_drug PASSED        [ 15%]
+tests/test_benchmark.py::test_benchmark_has_no_literal_result_flags PASSED [ 17%]
+tests/test_benchmark.py::test_naive_result_changes_when_corpus_changes PASSED [ 19%]
+tests/test_benchmark.py::test_naive_isomer_contamination_depends_on_wrong_isomer_chunks PASSED [ 21%]
+tests/test_benchmark.py::test_wrong_dossier_is_flagged_as_hallucinated PASSED [ 23%]
+tests/test_benchmark.py::test_correct_report_is_not_flagged_by_the_isomer_check PASSED [ 25%]
+tests/test_benchmark.py::test_hallucination_definition_true_cases PASSED [ 26%]
+tests/test_benchmark.py::test_hallucination_definition_false_cases PASSED [ 28%]
+tests/test_benchmark.py::test_extract_affinities_and_units PASSED        [ 30%]
+tests/test_benchmark.py::test_classify_chunk_categories PASSED           [ 32%]
+tests/test_benchmark.py::test_wilson_interval_bounds PASSED              [ 34%]
+tests/test_benchmark.py::test_runner_reports_scope_and_definition PASSED [ 36%]
+tests/test_benchmark.py::test_every_query_has_a_source_and_a_gold_chunk PASSED [ 38%]
+tests/test_benchmark.py::test_seeded_smiles_match_declared_chirality PASSED [ 40%]
+tests/test_benchmark.py::test_every_pmid_in_the_seed_and_corpus_is_a_verified_source PASSED [ 42%]
+tests/test_benchmark.py::test_ground_truth_matches_the_graph_value_for_each_query PASSED [ 44%]
+tests/test_benchmark.py::test_benchmark_covers_twelve_drugs_and_both_isomers PASSED [ 46%]
+tests/test_benchmark.py::test_retriever_resolves_isomer_specific_names PASSED [ 48%]
+tests/test_benchmark.py::test_store_compound_filter_keeps_only_that_compound PASSED [ 50%]
+tests/test_benchmark.py::test_compound_guardrail_is_on_by_default_and_changes_the_evidence PASSED [ 51%]
+tests/test_benchmark.py::test_compound_guardrail_returns_nothing_for_an_unknown_drug PASSED [ 53%]
+tests/test_benchmark.py::test_benchmark_records_both_chiralgraph_versions PASSED [ 55%]
+tests/test_benchmark.py::test_search_query_is_built_from_the_question_and_the_graph_not_a_fixed_template PASSED [ 57%]
+tests/test_benchmark.py::test_score_retrieval_forgives_only_labelled_racemate_chunks PASSED [ 59%]
+tests/test_benchmark.py::test_flagged_discrimination_never_exceeds_what_the_system_labelled PASSED [ 61%]
+tests/test_benchmark.py::test_amisulpride_preferred_isomer_flips_between_targets PASSED [ 63%]
+tests/test_benchmark.py::test_report_states_every_target_in_a_stable_order PASSED [ 65%]
+tests/test_benchmark.py::test_new_drugs_resolve_by_isomer_name PASSED    [ 67%]
+tests/test_benchmark.py::test_shared_serotonin_transporter_node_is_reused_not_duplicated PASSED [ 69%]
+tests/test_cheminformatics.py::test_cip_stereocenter_detection PASSED    [ 71%]
+tests/test_cheminformatics.py::test_stereoisomer_enumeration PASSED      [ 73%]
+tests/test_cheminformatics.py::test_3d_conformer_generation PASSED       [ 75%]
+tests/test_cheminformatics.py::test_ketamine_and_ofloxacin_chirality PASSED [ 76%]
+tests/test_graph.py::test_seed_graph_stats PASSED                        [ 78%]
+tests/test_graph.py::test_thalidomide_disparity PASSED                   [ 80%]
+tests/test_graph.py::test_citalopram_disparity PASSED                    [ 82%]
+tests/test_graph.py::test_ketamine_disparity PASSED                      [ 84%]
+tests/test_graph.py::test_ofloxacin_disparity PASSED                     [ 86%]
+tests/test_retriever.py::test_retriever_thalidomide_dossier PASSED       [ 88%]
+tests/test_retriever.py::test_reasoner_sar_report_generation PASSED      [ 90%]
+tests/test_retriever.py::test_racemate_chunks_are_kept_but_flagged PASSED [ 92%]
+tests/test_retriever.py::test_flags_reach_the_report_and_literature_list PASSED [ 94%]
+tests/test_retriever.py::test_query_naming_no_known_drug_fails_the_guardrail PASSED [ 96%]
+tests/test_retriever.py::test_reasoner_rechecks_a_dossier_whose_evidence_was_altered PASSED [ 98%]
 tests/test_retriever.py::test_empty_evidence_does_not_count_as_verified PASSED [100%]
 
-================== 44 passed, 1 warning in 72.36s (0:01:12) ===================
+================== 52 passed, 1 warning in 136.51s (0:02:16) ==================
 ```
 
 ### 4. Running the FastAPI Server

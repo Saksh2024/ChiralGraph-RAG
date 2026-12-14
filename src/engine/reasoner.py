@@ -111,8 +111,8 @@ class PharmacologicalReasoner:
         exec_summary = (
             f"Comprehensive stereochemical analysis for {compound}."
         )
-        if eudismic.get("target_comparisons"):
-            comp = eudismic["target_comparisons"][0]
+        # One sentence per target: the stronger isomer can differ between targets (amisulpride: D2 vs 5-HT7)
+        for comp in eudismic.get("target_comparisons", []):
             exec_summary += (
                 f" The {comp['higher_affinity_isomer']}-enantiomer has the higher stored affinity "
                 f"at {comp['target']} (R value / S value = {comp['eudismic_ratio_s_over_r']})."
@@ -218,5 +218,5 @@ class PharmacologicalReasoner:
             f"Analyze the pharmacological SAR and chiral profile for {dossier.resolved_compound}.\n"
             f"Graph Evidence: {json.dumps(dossier.graph_disparity, default=str)}\n"
             f"Literature Context: {[(c.chunk.text + ' [racemate or unspecified isomer: not isomer-specific]') if c.isomer_match in ('racemate', 'unspecified') else c.chunk.text for c in dossier.literature_evidence]}\n"
-            f"Explain why 2D vector RAG fails and recommend stereospecific optimization."
+            f"Explain how a retriever with no isomer awareness could misattribute this evidence, and recommend stereospecific optimization."
         )

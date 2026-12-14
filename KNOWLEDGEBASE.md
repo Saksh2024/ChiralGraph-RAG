@@ -76,10 +76,13 @@ $$R + L \rightleftharpoons RL$$
 | **Baclofen** | $\text{IC}_{50} = 0.04\ \mu\text{M}$ for GABA-B binding | $33\ \mu\text{M}$ (Bowery et al.) | The $(R)$-enantiomer is the active one. |
 | **Tramadol** | $(+)$/(1R,2R): $K_i = 1.33\ \mu\text{M}$ at the mu receptor | $(-)$/(1S,2S): $24.8\ \mu\text{M}$ (Raffa 1993) | Parent-drug mu affinity is low; the opioid effect is mostly attributed to the metabolite. |
 | **Ropivacaine** | $\text{IC}_{50} = 6.39\ \mu\text{M}$ at Nav1.5 | $4.59\ \mu\text{M}$ (Wang 2026) | Only about 1.4-fold apart. |
-| **Verapamil** | $1/10$ to $1/20$ calcium channel affinity; rapid CYP clearance | Potent L-type calcium channel blocker | $(S)$-enantiomer exerts strong negative inotropy and dromotropy; $(R)$-isomer is cleared faster on first-pass hepatic metabolism by CYP3A4. |
+| **Fluoxetine** | $K_d = 5.2\text{ nM}$ at human SERT | $K_d = 4.4\text{ nM}$ (Hess 2011) | Reported as equipotent, so this pair shows that enantiomers do not always differ. |
+| **Bupivacaine** | Dextrobupivacaine: $K_d = 4.1\ \mu\text{M}$ at hKv1.5 | Levobupivacaine: $K_d = 27.3\ \mu\text{M}$ (Franqueza 1997) | $(R)$ is the stronger blocker of hKv1.5 (about 7-fold); whole-cell voltage clamp. |
+| **Amisulpride** | Aramisulpride: 5-HT7 $K_i = 47\text{ nM}$; D2 $140\text{ nM}$ | Esamisulpride: D2 $K_i = 4.0\text{ nM}$; 5-HT7 $1900\text{ nM}$ (Hopkins 2021) | The stronger isomer flips between the two targets. |
+| **Verapamil** | Much weaker calcium channel blocker (textbook figure about 1/10 to 1/20) | Potent L-type calcium channel blocker | $(S)$-enantiomer exerts strong negative inotropy and dromotropy. |
 | **Ibuprofen** | Inactive at COX-1/COX-2 enzymes *in vitro* | Active anti-inflammatory agent inhibiting COX-1/COX-2 | Body expresses chiral invertase (2-arylpropionyl-CoA epimerase) that enzymatically converts $(R)$-ibuprofen into active $(S)$-ibuprofen *in vivo*. |
 
-*The first nine rows are sourced as cited and match the benchmark. The Verapamil and Ibuprofen rows are textbook summaries that were not re-checked against primary sources.*
+*The first twelve rows are sourced as cited and match the benchmark. The Verapamil and Ibuprofen rows are textbook summaries that were not re-checked against primary sources. A claim that $(R)$-verapamil is cleared faster on first pass was removed from the Verapamil row: the one source checked (a rat study, Hanada 2008) found stereoselectivity that differs between intestine and liver, and nothing fetched supports it for humans.*
 
 ### 2.3 Off-Target Liabilities
 

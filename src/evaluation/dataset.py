@@ -53,6 +53,15 @@ VERIFIED_SOURCES: Dict[str, str] = {
     "8229760": "Raffa RB et al. Complementary and synergistic antinociceptive interaction between the enantiomers of "
                "tramadol. J Pharmacol Exp Ther 1993;267:331-340. Mu-opioid Ki: (+) 1.33 uM, (-) 24.8 uM. "
                "(+) = (1R,2R), (-) = (1S,2S).",
+    "21793219": "Hess M, Hofner G, Wanner KT. (S)- and (R)-fluoxetine as native markers in mass spectrometry (MS) binding "
+                "assays addressing the serotonin transporter. ChemMedChem 2011;6:1900-1908. Saturation MS binding at "
+                "human SERT: Kd (S) 4.4 +/- 0.4 nM, (R) 5.2 +/- 0.9 nM; the paper reports the enantiomers as equipotent.",
+    "9400387": "Franqueza L et al. Molecular determinants of stereoselective bupivacaine block of hKv1.5 channels. "
+               "Circ Res 1997;81:1053-1064. Whole-cell voltage clamp of hKv1.5 in Ltk- cells: R(+) Kd 4.1 umol/L, "
+               "S(-) Kd 27.3 umol/L (about 7-fold).",
+    "33961287": "Hopkins SC et al. Discovery of Nonracemic Amisulpride to Maximize Benefit/Risk of 5-HT7 and D2 Receptor "
+                "Antagonism for the Treatment of Mood Disorders. Clin Pharmacol Ther 2021;110:808-815. Ki: 5-HT7 "
+                "aramisulpride (R) 47 nM, esamisulpride (S) 1,900 nM; D2 esamisulpride (S) 4.0 nM, aramisulpride (R) 140 nM.",
     "43176854": "Wang J et al. Inhibitory effects of ropivacaine hydrochloride and its dextroisomer on human Nav1.5 "
                 "and Cav1.2 cardiac ion channels. Molecules 2026;31(23):4422. CHO cells, whole-cell patch clamp: "
                 "S IC50 4.59 uM, R IC50 6.39 uM.",
@@ -145,4 +154,22 @@ def get_benchmark_queries() -> List[BenchmarkQuery]:
                 "How strongly does (R)-ropivacaine inhibit the cardiac sodium channel Nav1.5?",
                 "How strongly does ropivacaine, the (S)-enantiomer, inhibit the cardiac sodium channel Nav1.5 compared with (R)-ropivacaine?",
                 "CHO cells, human Nav1.5: S IC50 4.59 uM, R IC50 6.39 uM. Only about 1.4-fold apart.")
+    # Fluoxetine: the isomers are reported as equipotent (4.4 vs 5.2 nM), so this pair tests attribution, not potency
+    qs += _pair(18, "Fluoxetine", "SLC6A4", "Kd", "21793219", 5.2, 4.4,
+                "How tightly does (R)-fluoxetine bind the human serotonin transporter?",
+                "How tightly does (S)-fluoxetine bind the human serotonin transporter compared with (R)-fluoxetine?",
+                "Saturation MS binding at hSERT: (S) 4.4 nM, (R) 5.2 nM; reported as equipotent.")
+    qs += _pair(20, "Bupivacaine", "KCNA5", "Kd", "9400387", 4100.0, 27300.0,
+                "How potently does (R)-bupivacaine, dextrobupivacaine, block the Kv1.5 potassium channel?",
+                "How potently does (S)-bupivacaine, levobupivacaine, block the Kv1.5 potassium channel compared with (R)-bupivacaine?",
+                "Whole-cell voltage clamp of hKv1.5: R(+) Kd 4.1 uM, S(-) 27.3 uM (about 7-fold). The R isomer is the stronger blocker here.")
+    # Amisulpride: one source, two targets, and the stronger isomer flips between them
+    qs += _pair(22, "Amisulpride", "DRD2", "Ki", "33961287", 140.0, 4.0,
+                "What is the dopamine D2 receptor affinity of (R)-amisulpride, aramisulpride?",
+                "What is the dopamine D2 receptor affinity of (S)-amisulpride, esamisulpride, compared with (R)-amisulpride?",
+                "D2: esamisulpride (S) Ki 4.0 nM, aramisulpride (R) Ki 140 nM.")
+    qs += _pair(24, "Amisulpride", "HTR7", "Ki", "33961287", 47.0, 1900.0,
+                "How tightly does (R)-amisulpride, aramisulpride, bind the serotonin 5-HT7 receptor?",
+                "How tightly does (S)-amisulpride, esamisulpride, bind the serotonin 5-HT7 receptor compared with (R)-amisulpride?",
+                "5-HT7: aramisulpride (R) Ki 47 nM, esamisulpride (S) Ki 1,900 nM.")
     return qs
