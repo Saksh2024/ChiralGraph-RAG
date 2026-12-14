@@ -242,10 +242,11 @@ def test_store_compound_filter_keeps_only_that_compound():
     assert only and {h.chunk.compound_name for h in only} == {"Methadone"}
 
 
-def test_compound_guardrail_is_off_by_default_and_changes_the_evidence():
+def test_compound_guardrail_is_on_by_default_and_changes_the_evidence():
     q = _query("Methadone", "R")
-    v1 = ThinkOnGraphRetriever().retrieve(q.query, chirality="R", top_k_lit=4)
-    v2 = ThinkOnGraphRetriever(compound_guardrail=True).retrieve(q.query, chirality="R", top_k_lit=4)
+    assert ThinkOnGraphRetriever().compound_guardrail is True
+    v1 = ThinkOnGraphRetriever(compound_guardrail=False).retrieve(q.query, chirality="R", top_k_lit=4)
+    v2 = ThinkOnGraphRetriever().retrieve(q.query, chirality="R", top_k_lit=4)
     assert any(s.chunk.compound_name != "Methadone" for s in v1.literature_evidence)
     assert v2.literature_evidence
     assert all(s.chunk.compound_name == "Methadone" for s in v2.literature_evidence)
@@ -253,7 +254,7 @@ def test_compound_guardrail_is_off_by_default_and_changes_the_evidence():
 
 
 def test_compound_guardrail_returns_nothing_for_an_unknown_drug():
-    r = ThinkOnGraphRetriever(compound_guardrail=True)
+    r = ThinkOnGraphRetriever()
     dossier = r.retrieve("What does the mystery compound zorbanil do to (R) receptors?", chirality="R")
     assert dossier.literature_evidence == []
 

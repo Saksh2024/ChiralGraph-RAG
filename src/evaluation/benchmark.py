@@ -190,7 +190,8 @@ class BenchmarkRunner:
         self.naive_vector_store.add_documents(self.corpus)
         chiral_store = InMemoryVectorStore()
         chiral_store.add_documents(self.corpus)
-        self.chiral_retriever = ThinkOnGraphRetriever(vector_store=chiral_store)
+        # v1 is built explicitly so it stays recorded now that v2 is the retriever's default.
+        self.chiral_retriever = ThinkOnGraphRetriever(vector_store=chiral_store, compound_guardrail=False)
         self.chiral_retriever_compound = ThinkOnGraphRetriever(vector_store=chiral_store, compound_guardrail=True)
         self.reasoner = PharmacologicalReasoner()
 

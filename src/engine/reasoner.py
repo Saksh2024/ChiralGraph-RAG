@@ -12,7 +12,7 @@ import json
 from typing import Dict, List, Any, Optional
 from pydantic import BaseModel, Field
 
-from .hybrid_retriever import ChiralEvidenceDossier
+from .hybrid_retriever import ChiralEvidenceDossier, evaluate_guardrails
 from ..config import settings
 
 
@@ -26,6 +26,9 @@ class SARReport(BaseModel):
     standard_rag_failure_analysis: str
     medicinal_chemistry_recommendations: List[str]
     verification_guardrail_passed: bool
+    guardrail_checks: Dict[str, bool] = Field(default_factory=dict)
+    guardrail_flags: List[str] = Field(default_factory=list)
+    literature_evidence: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class PharmacologicalReasoner:
@@ -122,6 +125,20 @@ class PharmacologicalReasoner:
             f"Verify in vivo racemization rates (e.g. keto-enol tautomerism or enzymatic inversion) before clinical trial formulations.",
         ]
 
+        # Recomputed from the evidence the dossier holds now, not copied from the retriever.
+        guardrail = evaluate_guardrails(dossier)
+        literature = [
+            {
+                "chunk_id": c.chunk.chunk_id,
+                "pmid": c.chunk.pmid,
+                "title": c.chunk.title,
+                "isomer_tag": c.chunk.target_chirality,
+                "isomer_match": c.isomer_match,
+                "score": c.score,
+            }
+            for c in dossier.literature_evidence
+        ]
+
         return SARReport(
             compound_name=compound,
             target_chirality=target_chirality,
@@ -131,7 +148,10 @@ class PharmacologicalReasoner:
             chiral_safety_assessment={"liabilities": liabilities, "critical_alerts": len([l for l in liabilities if l["severity"] == "CRITICAL"])},
             standard_rag_failure_analysis=blindspot_text,
             medicinal_chemistry_recommendations=recommendations,
-            verification_guardrail_passed=True,
+            verification_guardrail_passed=guardrail.passed,
+            guardrail_checks=guardrail.checks,
+            guardrail_flags=guardrail.flags,
+            literature_evidence=literature,
         )
 
     def _generate_groq_dossier(self, dossier: ChiralEvidenceDossier) -> SARReport:
@@ -197,6 +217,6 @@ class PharmacologicalReasoner:
         return (
             f"Analyze the pharmacological SAR and chiral profile for {dossier.resolved_compound}.\n"
             f"Graph Evidence: {json.dumps(dossier.graph_disparity, default=str)}\n"
-            f"Literature Context: {[c.chunk.text for c in dossier.literature_evidence]}\n"
+            f"Literature Context: {[(c.chunk.text + ' [racemate or unspecified isomer: not isomer-specific]') if c.isomer_match in ('racemate', 'unspecified') else c.chunk.text for c in dossier.literature_evidence]}\n"
             f"Explain why 2D vector RAG fails and recommend stereospecific optimization."
         )
