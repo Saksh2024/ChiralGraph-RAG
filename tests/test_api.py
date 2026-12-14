@@ -54,6 +54,16 @@ def test_rag_query_endpoint():
     data = response.json()
     assert data["compound_name"] == "Thalidomide"
     assert data["verification_guardrail_passed"] is True
+    assert all(data["guardrail_checks"].values())
+    assert data["literature_evidence"]
+
+
+def test_rag_query_for_unknown_drug_is_not_verified():
+    response = client.post("/api/v1/rag/query", json={"query": "What does zorbanil do to (R) receptors?", "chirality": "R"})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["verification_guardrail_passed"] is False
+    assert data["guardrail_checks"]["compound_named_in_query"] is False
 
 
 def test_evaluation_benchmark_endpoint():

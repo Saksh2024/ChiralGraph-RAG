@@ -179,7 +179,12 @@ async function runRAGQuery() {
     // Update pipeline trace
     if (cipVal) cipVal.textContent = `CIP (${currentChirality}) Confirmed`;
     const guardVal = document.getElementById('step-guard-val');
-    if (guardVal) guardVal.textContent = 'Verified Isolated';
+    if (guardVal) guardVal.textContent = data.verification_guardrail_passed ? 'Checks passed' : 'Checks failed';
+    const guardBadge = document.getElementById('guardrail-badge');
+    if (guardBadge) {
+      guardBadge.textContent = data.verification_guardrail_passed ? 'Evidence checks: passed' : 'Evidence checks: FAILED';
+      guardBadge.className = 'badge ' + (data.verification_guardrail_passed ? 'badge-green' : 'badge-brick');
+    }
   } catch (err) {
     console.error('RAG Query Failed:', err);
     document.getElementById('chiral-output').innerHTML = `
@@ -189,6 +194,35 @@ async function runRAGQuery() {
     btnSpinner.style.display = 'none';
     btnText.textContent = 'Synthesize SAR Dossier';
   }
+}
+
+function escapeHtml(t) {
+  return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Shows the computed guardrail result: which checks failed, what was flagged, and the retrieved
+// literature with racemate chunks labelled (their values are not specific to one isomer).
+function renderGuardrailHtml(dossier) {
+  const passed = dossier.verification_guardrail_passed;
+  const checks = dossier.guardrail_checks || {};
+  const failed = Object.keys(checks).filter(k => !checks[k]);
+  const flags = dossier.guardrail_flags || [];
+  const lit = dossier.literature_evidence || [];
+  const color = passed ? 'var(--accent-green)' : 'var(--accent-crimson)';
+  const matchLabel = { exact: 'isomer-specific', racemate: 'racemate / not isomer-specific', unspecified: 'isomer unspecified', not_filtered: 'no isomer requested' };
+  return `
+    <div style="margin-top: 12px; font-size: 12.5px; color: ${color}; font-weight: 500;">
+      <strong>Evidence checks:</strong> ${passed ? `${Object.keys(checks).length}/${Object.keys(checks).length} passed` : 'failed: ' + failed.map(escapeHtml).join(', ')}
+    </div>
+    ${flags.map(f => `<div style="margin-top: 6px; font-size: 12px; color: #92400E;">Note: ${escapeHtml(f)}</div>`).join('')}
+    ${lit.length ? `
+      <div style="margin-top: 10px; font-size: 12px; color: var(--text-muted);">
+        <strong style="color: var(--text-main);">Literature retrieved:</strong>
+        <ul style="margin-left: 18px; margin-top: 4px;">
+          ${lit.map(e => `<li>${escapeHtml(e.title)} (PMID ${escapeHtml(e.pmid || 'n/a')}) <em>${matchLabel[e.isomer_match] || escapeHtml(e.isomer_match)}</em></li>`).join('')}
+        </ul>
+      </div>` : ''}
+  `;
 }
 
 function renderRAGOutput(dossier) {
@@ -232,9 +266,7 @@ function renderRAGOutput(dossier) {
       </p>
       <p style="margin-top: 8px;"><strong>Executive Summary:</strong> ${dossier.executive_summary}</p>
       ${liabilitiesHtml}
-      <div style="margin-top: 12px; font-size: 12.5px; color: var(--accent-green); font-weight: 500;">
-        <strong>Guardrail Verification:</strong> Enforced (Stereoisomer-isolated citation path verified against Knowledge Graph)
-      </div>
+      ${renderGuardrailHtml(dossier)}
       <div style="margin-top: 12px; font-size: 12.5px; color: var(--text-muted);">
         <strong style="color: var(--text-main);">Medicinal Chemistry Recommendations:</strong>
         <ul style="margin-left: 18px; margin-top: 4px;">

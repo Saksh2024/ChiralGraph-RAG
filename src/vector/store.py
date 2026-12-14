@@ -32,6 +32,10 @@ class LiteratureChunk(BaseModel):
 class ScoredChunk(BaseModel):
     chunk: LiteratureChunk
     score: float
+    # How the chunk's isomer tag relates to the requested isomer:
+    # "exact" (tag equals the request), "racemate" (RS: a mixture or isomers not separated, so the
+    # numbers are not isomer-specific), "unspecified" (ALL), or "not_filtered" (no isomer requested).
+    isomer_match: str = "not_filtered"
 
 
 class InMemoryVectorStore:
@@ -46,6 +50,14 @@ class InMemoryVectorStore:
     def _tokenize(self, text: str) -> set:
         return set(text.lower().replace("-", " ").replace("(", " ").replace(")", " ").split())
 
+    @staticmethod
+    def _isomer_match(doc: LiteratureChunk, chirality_filter: Optional[str]) -> str:
+        if not chirality_filter or chirality_filter == "ALL":
+            return "not_filtered"
+        if doc.target_chirality == chirality_filter:
+            return "exact"
+        return {"RS": "racemate", "ALL": "unspecified"}.get(doc.target_chirality, "exact")
+
     def search(
         self,
         query: str,
@@ -55,7 +67,7 @@ class InMemoryVectorStore:
     ) -> List[ScoredChunk]:
         """
         Calculates lexical relevance scores with optional filters:
-        chirality_filter keeps chunks tagged with that isomer (or RS / ALL);
+        chirality_filter keeps chunks tagged with that isomer (or RS / ALL) and marks each hit's isomer_match;
         compound_filter keeps only chunks about that compound (off by default).
         """
         query_tokens = self._tokenize(query)
@@ -89,7 +101,7 @@ class InMemoryVectorStore:
 
             score = round(jaccard * boost, 4)
             if score > 0.0:
-                results.append(ScoredChunk(chunk=doc, score=score))
+                results.append(ScoredChunk(chunk=doc, score=score, isomer_match=self._isomer_match(doc, chirality_filter)))
 
         results.sort(key=lambda r: r.score, reverse=True)
         return results[:top_k]

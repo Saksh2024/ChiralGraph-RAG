@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - computed guardrail, v2 default
+
+### Changed
+- `ThinkOnGraphRetriever` now defaults to `compound_guardrail=True` (version 2), so the API and UI use it. The benchmark builds version 1 explicitly (`compound_guardrail=False`) and still records both; the benchmark numbers did not change.
+- `verification_guardrail_passed` and the dossier's guardrail status are computed by `evaluate_guardrails` from the evidence: the compound was named in the query, the graph holds the compound and the requested isomer, evidence was retrieved, and every chunk matches the compound and the isomer. The reasoner recomputes it from the dossier it receives, so a dossier altered after retrieval is judged on what it holds. A query naming no known drug now reports NOT VERIFIED.
+- Racemate (RS) and unspecified chunks are kept but flagged: each retrieved chunk carries `isomer_match` (`exact`, `racemate`, `unspecified`, `not_filtered`), the report lists them in `literature_evidence` and `guardrail_flags`, and the UI labels them as not isomer-specific. They do not fail the guardrail. The LLM prompt marks them too.
+- UI: the guardrail badge, the pipeline step and the dossier line show the computed result instead of fixed "Enforced" text.
+
+### Added
+- Six tests for the computed guardrail (racemate flagging, unknown drug, altered evidence, empty evidence, API fields). The suite is 44 tests.
+
 ## [Unreleased] - real benchmark
 
 ### Changed
@@ -21,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tests: metric unit tests, a wrong-dossier test that must be flagged, a corpus-sensitivity test, and a CIP check on every seeded SMILES.
 
 ### Compound filter (version 2)
-- `InMemoryVectorStore.search(..., compound_filter=...)` and `ThinkOnGraphRetriever(compound_guardrail=True)` restrict retrieved literature to the compound named in the query; a query naming no known drug retrieves nothing. Off by default, so the original behaviour is version 1.
+- `InMemoryVectorStore.search(..., compound_filter=...)` and `ThinkOnGraphRetriever(compound_guardrail=True)` restrict retrieved literature to the compound named in the query; a query naming no known drug retrieves nothing. Off by default at the time; see the entry above for the new default.
 - The benchmark scores both versions against the same baseline and records both in `docs/benchmark_results.json` (`chiralgraph_rag` and `chiralgraph_rag_compound_filter`).
 - Four tests cover the filter, its default-off behaviour, the unknown-drug case and the two-version output.
 
@@ -32,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Extended `tests/test_graph.py` assertions to the sourced values.
 
 ### Removed
-- The "guardrail pass rate" headline: `verification_guardrail_passed` in the reasoner is a constant, so it measured nothing.
+- The "guardrail pass rate" headline: `verification_guardrail_passed` in the reasoner was a constant at the time, so it measured nothing (it is computed in a later entry, but no pass-rate headline was reinstated).
 
 ## [Unreleased]
 ### Planned

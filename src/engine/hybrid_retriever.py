@@ -16,15 +16,73 @@ from ..graph import InMemoryGraphStore, get_graph_store, seed_stereochemical_kno
 from ..vector import InMemoryVectorStore, get_vector_store, ScoredChunk
 
 
+class GuardrailResult(BaseModel):
+    """Outcome of checking a dossier against its own evidence. Computed, never a constant."""
+    passed: bool
+    checks: Dict[str, bool]   # every check must be True for the dossier to pass
+    flags: List[str]          # things the reader should know that do not fail the dossier
+
+    @property
+    def failed(self) -> List[str]:
+        return [name for name, ok in self.checks.items() if not ok]
+
+    @property
+    def status(self) -> str:
+        if self.passed:
+            return f"VERIFIED: {len(self.checks)}/{len(self.checks)} evidence checks passed"
+        return "NOT VERIFIED: failed " + ", ".join(self.failed)
+
+
 class ChiralEvidenceDossier(BaseModel):
     query: str
     resolved_compound: str
+    compound_named_in_query: bool = False
     target_chirality: Optional[str] = None
     molecular_profile: Optional[MolecularProfile] = None
     graph_disparity: Dict[str, Any]
     literature_evidence: List[ScoredChunk]
-    stereochemical_guardrail_status: str
+    stereochemical_guardrail_status: str = ""
+    guardrail: Optional[GuardrailResult] = None
     eudismic_ratio_analysis: Dict[str, Any]
+
+
+def evaluate_guardrails(dossier: ChiralEvidenceDossier) -> GuardrailResult:
+    """
+    Checks a dossier against the evidence it carries. Used by the retriever and again by the reasoner,
+    so a dossier whose evidence was altered after retrieval is judged on what it holds now.
+
+    Checks (all must hold):
+      compound_named_in_query   the compound was found in the query text, not assumed
+      compound_in_graph         the graph holds isomers for the resolved compound
+      target_isomer_in_graph    a requested isomer exists for that compound in the graph
+      evidence_present          at least one literature chunk was retrieved
+      literature_same_compound  every chunk is about the resolved compound
+      literature_isomer_ok      every chunk is tagged with the requested isomer, or RS / ALL
+    Flags (reported, do not fail): racemate or unspecified chunks, and no isomer requested.
+    """
+    chir = dossier.target_chirality
+    isomers = dossier.graph_disparity.get("isomeric_profiles", [])
+    lit = dossier.literature_evidence
+
+    checks = {
+        "compound_named_in_query": dossier.compound_named_in_query,
+        "compound_in_graph": dossier.graph_disparity.get("isomer_count", 0) > 0,
+        "target_isomer_in_graph": chir is None or any(p.get("isomer", {}).get("chirality") == chir for p in isomers),
+        "evidence_present": len(lit) > 0,
+        "literature_same_compound": all(c.chunk.compound_name == dossier.resolved_compound for c in lit),
+        "literature_isomer_ok": chir is None or all(c.chunk.target_chirality in (chir, "RS", "ALL") for c in lit),
+    }
+
+    flags: List[str] = []
+    mixed = [c.chunk.chunk_id for c in lit if chir and c.chunk.target_chirality in ("RS", "ALL")]
+    if mixed:
+        flags.append(
+            f"{len(mixed)} of {len(lit)} literature chunks report racemate or unspecified-isomer data "
+            f"({', '.join(mixed)}); their values are not specific to the ({chir}) isomer"
+        )
+    if chir is None:
+        flags.append("no isomer was requested, so the isomer filter was not applied")
+    return GuardrailResult(passed=all(checks.values()), checks=checks, flags=flags)
 
 
 # A compound name that no chunk has: with the compound guardrail on, a query that names no
@@ -36,8 +94,9 @@ class ThinkOnGraphRetriever:
     """
     Executes multi-hop stereochemical graph reasoning and guarded retrieval.
 
-    compound_guardrail=False (default): literature is filtered by isomer only (version 1).
-    compound_guardrail=True: literature is also restricted to the compound named in the query (version 2).
+    compound_guardrail=True (default, version 2): literature is filtered by isomer and restricted to the
+    compound named in the query; a query that names no known drug retrieves nothing.
+    compound_guardrail=False (version 1): literature is filtered by isomer only. Kept for comparison.
     """
 
     def __init__(
@@ -45,7 +104,7 @@ class ThinkOnGraphRetriever:
         graph_store: Optional[InMemoryGraphStore] = None,
         vector_store: Optional[InMemoryVectorStore] = None,
         chem_engine: Optional[StereochemistryEngine] = None,
-        compound_guardrail: bool = False,
+        compound_guardrail: bool = True,
     ):
         self.compound_guardrail = compound_guardrail
         self.graph_store = graph_store or get_graph_store()
@@ -136,9 +195,9 @@ class ThinkOnGraphRetriever:
 
         # 3. Guarded Vector Literature Search
         # The stereochemical guardrail gate prevents attributing wrong-isomer liabilities
+        known_drug, _ = self._match_drug(query.lower())
         compound_filter = None
         if self.compound_guardrail:
-            known_drug, _ = self._match_drug(query.lower())
             compound_filter = known_drug or NO_KNOWN_COMPOUND
         lit_results = self.vector_store.search(
             query=f"{drug_name} {final_chirality or ''} target binding mechanism",
@@ -150,16 +209,19 @@ class ThinkOnGraphRetriever:
         # 4. Eudismic Ratio & Quantitative Disparity Analysis
         eudismic_analysis = self._compute_eudismic_analysis(graph_data)
 
-        return ChiralEvidenceDossier(
+        dossier = ChiralEvidenceDossier(
             query=query,
             resolved_compound=drug_name,
+            compound_named_in_query=known_drug is not None,
             target_chirality=final_chirality,
             molecular_profile=mol_profile,
             graph_disparity=graph_data,
             literature_evidence=lit_results,
-            stereochemical_guardrail_status="VERIFIED: Stereoisomer-isolated citation path enforced",
             eudismic_ratio_analysis=eudismic_analysis,
         )
+        dossier.guardrail = evaluate_guardrails(dossier)
+        dossier.stereochemical_guardrail_status = dossier.guardrail.status
+        return dossier
 
     def _compute_eudismic_analysis(self, graph_data: Dict[str, Any]) -> Dict[str, Any]:
         """Calculates eudismic potency ratios between eutomer and distomer."""
