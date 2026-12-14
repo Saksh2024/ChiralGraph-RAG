@@ -196,15 +196,13 @@
       background: var(--accent-green);
     }
 
-    /* Presets Bar - Confined to 1 Single Line */
+    /* Presets Bar - one chip per benchmark drug, wraps onto extra lines */
     .presets-section {
       display: flex;
       align-items: center;
       gap: 10px;
       margin-bottom: 22px;
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      white-space: nowrap;
+      flex-wrap: wrap;
       padding-bottom: 4px;
     }
 
@@ -817,21 +815,10 @@
     </div>
   </header>
 
-  <!-- Presets Quick Selector - Confined to 1 Line -->
+  <!-- Presets Quick Selector (chips are built from /api/v1/presets) -->
   <section class="presets-section">
     <span class="presets-label">Benchmark Presets:</span>
-    <button class="preset-chip active" id="preset-thalidomide" onclick="selectPreset('thalidomide')">
-      <strong>Thalidomide</strong> (CRBN binding)
-    </button>
-    <button class="preset-chip" id="preset-citalopram" onclick="selectPreset('citalopram')">
-      <strong>Citalopram</strong> (SERT affinity)
-    </button>
-    <button class="preset-chip" id="preset-ketamine" onclick="selectPreset('ketamine')">
-      <strong>Ketamine</strong> (NMDA, about 5×)
-    </button>
-    <button class="preset-chip" id="preset-ofloxacin" onclick="selectPreset('ofloxacin')">
-      <strong>Ofloxacin</strong> (Gyrase, about 9×)
-    </button>
+    <span id="preset-chips" style="display: contents;"></span>
   </section>
 
   <!-- Navigation Tabs -->
@@ -1128,6 +1115,23 @@
 
       <p id="bm-scope" style="font-size: 12px; color: var(--text-muted); margin-top: 14px;"></p>
 
+      <!-- System comparison: naive vs v1 vs v2 -->
+      <h4 style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px; margin: 24px 0 12px; font-weight: 700;">
+        System Comparison (v2 is the default retriever)
+      </h4>
+      <table class="data-table" id="bm-compare-table">
+        <thead>
+          <tr>
+            <th>Measure</th>
+            <th>Naive (unfiltered)</th>
+            <th>ChiralGraph v1 (isomer filter)</th>
+            <th>ChiralGraph v2 (+ compound filter)</th>
+          </tr>
+        </thead>
+        <tbody id="bm-compare-tbody"></tbody>
+      </table>
+      <p id="bm-compare-note" style="font-size: 12px; color: var(--text-muted); margin-top: 10px;"></p>
+
       <!-- Benchmark Breakdown Table -->
       <h4 style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px; margin: 24px 0 12px; font-weight: 700;">
         Detailed Benchmark Query Results
@@ -1138,9 +1142,10 @@
             <th>Query ID</th>
             <th>Compound</th>
             <th>Naive RAG Hallucinated?</th>
-            <th>ChiralGraph Discriminated?</th>
-            <th>Affinity Matched?</th>
-            <th>ChiralGraph Evidence</th>
+            <th>v1 Discriminated?</th>
+            <th>v2 Discriminated?</th>
+            <th>v2 Affinity Matched?</th>
+            <th>v2 Evidence</th>
           </tr>
         </thead>
         <tbody id="benchmark-tbody">
@@ -1153,7 +1158,7 @@
 </div>
 
 <!-- Application Logic -->
-<script src="/static/app.js?v=20261213-v13-realbench"></script>
+<script src="/static/app.js?v=20261215-v14-presets"></script>
 
 </body>
 </html>

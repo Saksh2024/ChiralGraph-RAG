@@ -50,6 +50,7 @@ class EvaluationResult(BaseModel):
     target_chirality: str
     # naive baseline
     naive_rag_discriminated: bool
+    naive_rag_discriminated_if_flagged: bool
     naive_rag_hallucinated: bool
     naive_rag_isomer_hallucinated: bool
     naive_rag_affinity_correct: bool
@@ -57,6 +58,7 @@ class EvaluationResult(BaseModel):
     # ChiralGraph-RAG
     chiralgraph_compound_resolved: bool
     chiralgraph_rag_discriminated: bool
+    chiralgraph_rag_discriminated_if_flagged: bool
     chiralgraph_rag_hallucinated: bool
     chiralgraph_rag_isomer_hallucinated: bool
     chiralgraph_affinity_matched: bool
@@ -111,7 +113,9 @@ def score_chiral(
 ) -> Dict[str, Any]:
     """Score a dossier and report against ground truth. Never reads q.target_chirality back from the dossier."""
     chunks = [s.chunk for s in dossier.literature_evidence]
-    retrieval = score_retrieval(chunks, corpus, q.compound, q.target_chirality)
+    # chunks the system returned labelled as racemate / unspecified (not isomer-specific)
+    flagged = {s.chunk.chunk_id for s in dossier.literature_evidence if s.isomer_match in ("racemate", "unspecified")}
+    retrieval = score_retrieval(chunks, corpus, q.compound, q.target_chirality, flagged_ids=flagged)
 
     claims = [c for ch in chunks for c in chunk_claims(ch)] + report_claims(report, q)
     hallucinated = is_hallucinated(claims, q.compound, q.target_chirality)
@@ -218,12 +222,14 @@ class BenchmarkRunner:
                 compound=q.compound,
                 target_chirality=q.target_chirality,
                 naive_rag_discriminated=n["retrieval"]["discriminated"],
+                naive_rag_discriminated_if_flagged=n["retrieval"]["discriminated_if_flagged"],
                 naive_rag_hallucinated=n["hallucinated"],
                 naive_rag_isomer_hallucinated=n["isomer_hallucinated"],
                 naive_rag_affinity_correct=n["affinity_correct"],
                 naive_rag_retrieval=n["retrieval"],
                 chiralgraph_compound_resolved=chiral["compound_resolved"],
                 chiralgraph_rag_discriminated=chiral["retrieval"]["discriminated"],
+                chiralgraph_rag_discriminated_if_flagged=chiral["retrieval"]["discriminated_if_flagged"],
                 chiralgraph_rag_hallucinated=chiral["hallucinated"],
                 chiralgraph_rag_isomer_hallucinated=chiral["isomer_hallucinated"],
                 chiralgraph_affinity_matched=chiral["affinity_matched"],
@@ -260,6 +266,7 @@ class BenchmarkRunner:
         rate = lambda p: self._rate(results, p)
         return {
             "stereoisomer_discrimination_rate": rate(lambda r: r.naive_rag_discriminated),
+            "discrimination_rate_racemate_flagged": rate(lambda r: r.naive_rag_discriminated_if_flagged),
             "hallucination_rate": rate(lambda r: r.naive_rag_hallucinated),
             "isomer_only_hallucination_rate": rate(lambda r: r.naive_rag_isomer_hallucinated),
             "affinity_correct_rate": rate(lambda r: r.naive_rag_affinity_correct),
@@ -272,6 +279,7 @@ class BenchmarkRunner:
         m = {
             "compound_resolution_rate": rate(lambda r: r.chiralgraph_compound_resolved),
             "stereoisomer_discrimination_rate": rate(lambda r: r.chiralgraph_rag_discriminated),
+            "discrimination_rate_racemate_flagged": rate(lambda r: r.chiralgraph_rag_discriminated_if_flagged),
             "hallucination_rate": rate(lambda r: r.chiralgraph_rag_hallucinated),
             "isomer_only_hallucination_rate": rate(lambda r: r.chiralgraph_rag_isomer_hallucinated),
             "affinity_correct_rate": rate(lambda r: r.chiralgraph_affinity_matched),
@@ -317,6 +325,18 @@ class BenchmarkRunner:
                 "belongs to a different isomer or a different compound. The isomer_only variant counts "
                 "only values from the other isomer of the same compound."
             ),
+            "discrimination_definitions": {
+                "stereoisomer_discrimination_rate": (
+                    "Strict. The target isomer's evidence was retrieved and no same-compound evidence about the "
+                    "other isomer or about a racemate (RS) came with it."
+                ),
+                "discrimination_rate_racemate_flagged": (
+                    "As above, except racemate chunks that the system returned labelled as not isomer-specific do "
+                    "not count against it. The label is the author's RS tag passed through, so this credits the "
+                    "system for exposing the tag, not for recognising a mixture in the text. The naive baseline "
+                    "labels nothing, so it gets no such credit. Other-isomer chunks are never forgiven."
+                ),
+            },
             "variants": {
                 "naive_rag": "Unfiltered lexical retrieval.",
                 "chiralgraph_rag": "Version 1: literature filtered by isomer only.",

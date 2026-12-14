@@ -3,8 +3,9 @@ src/vector/store.py
 ───────────────────
 Vector store for pharmacological literature, SAR abstracts, and FDA drug inserts.
 Supports:
-1. In-memory cosine similarity search (zero external dependencies).
-2. Qdrant vector database client when QDRANT_URL is active.
+1. In-memory lexical (Jaccard) similarity search with optional isomer and compound filters
+   (zero external dependencies). This is what the retriever and the benchmark use.
+2. A Qdrant backend is named in settings but is not implemented in this module.
 Includes pre-seeded literature corpus tagged with stereochemical metadata.
 """
 
@@ -190,6 +191,33 @@ def get_default_literature_corpus() -> List[LiteratureChunk]:
         chunk("LIT_ROP_002", "Ropivacaine", "R", "SCN5A", "43176854",
               "Inhibitory effects of ropivacaine hydrochloride and its dextroisomer on human Nav1.5: R-ropivacaine",
               "R-ropivacaine, the dextroisomer, inhibits human Nav1.5 channels expressed in CHO cells with IC50 = 6.39 uM by whole-cell patch clamp, less than ropivacaine."),
+        # Fluoxetine: Hess et al. 2011 (saturation MS binding assays, human SERT; reported as equipotent)
+        chunk("LIT_FLX_001", "Fluoxetine", "S", "SLC6A4", "21793219",
+              "(S)- and (R)-fluoxetine as native markers in MS binding assays addressing the serotonin transporter: (S)-fluoxetine",
+              "(S)-fluoxetine binds the human serotonin transporter (hSERT) with Kd = 4.4 nM in saturation mass spectrometry (MS) binding assays. Statistical analysis found the two enantiomers equipotent."),
+        chunk("LIT_FLX_002", "Fluoxetine", "R", "SLC6A4", "21793219",
+              "(S)- and (R)-fluoxetine as native markers in MS binding assays addressing the serotonin transporter: (R)-fluoxetine",
+              "(R)-fluoxetine binds the human serotonin transporter (hSERT) with Kd = 5.2 nM in saturation mass spectrometry (MS) binding assays, equipotent with (S)-fluoxetine by statistical analysis."),
+        # Bupivacaine: Franqueza et al. 1997 (hKv1.5 in Ltk- cells, whole-cell voltage clamp; Kd in umol/L)
+        chunk("LIT_BUP_001", "Bupivacaine", "R", "KCNA5", "9400387",
+              "Molecular determinants of stereoselective bupivacaine block of hKv1.5 channels: R(+)-bupivacaine",
+              "R(+)-bupivacaine blocks open human Kv1.5 (hKv1.5) channels expressed in Ltk- cells with Kd = 4.1 uM by whole-cell voltage clamp, about 7-fold more potently than the S(-)-enantiomer. Block of the open channel is stereoselective."),
+        chunk("LIT_BUP_002", "Bupivacaine", "S", "KCNA5", "9400387",
+              "Molecular determinants of stereoselective bupivacaine block of hKv1.5 channels: S(-)-bupivacaine",
+              "S(-)-bupivacaine (levobupivacaine) blocks open human Kv1.5 (hKv1.5) channels expressed in Ltk- cells with Kd = 27.3 uM by whole-cell voltage clamp, about 7-fold less potently than the R(+)-enantiomer."),
+        # Amisulpride: Hopkins et al. 2021 (esamisulpride = S, aramisulpride = R; D2 and 5-HT7 receptors)
+        chunk("LIT_AMI_001", "Amisulpride", "R", "DRD2", "33961287",
+              "Discovery of nonracemic amisulpride: aramisulpride at the D2 receptor",
+              "Aramisulpride, the (R)-enantiomer of amisulpride, binds the dopamine D2 receptor with Ki = 140 nM, weaker than esamisulpride at the same receptor."),
+        chunk("LIT_AMI_002", "Amisulpride", "S", "DRD2", "33961287",
+              "Discovery of nonracemic amisulpride: esamisulpride at the D2 receptor",
+              "Esamisulpride, the (S)-enantiomer of amisulpride, binds the dopamine D2 receptor with Ki = 4.0 nM, more potent than aramisulpride at the same receptor."),
+        chunk("LIT_AMI_003", "Amisulpride", "R", "HTR7", "33961287",
+              "Discovery of nonracemic amisulpride: aramisulpride at the 5-HT7 receptor",
+              "Aramisulpride, the (R)-enantiomer of amisulpride, binds the serotonin 5-HT7 receptor with Ki = 47 nM, more potent than esamisulpride at the same receptor."),
+        chunk("LIT_AMI_004", "Amisulpride", "S", "HTR7", "33961287",
+              "Discovery of nonracemic amisulpride: esamisulpride at the 5-HT7 receptor",
+              "Esamisulpride, the (S)-enantiomer of amisulpride, binds the serotonin 5-HT7 receptor with Ki = 1900 nM, weaker than aramisulpride at the same receptor."),
     ]
 
 

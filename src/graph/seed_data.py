@@ -8,6 +8,8 @@ VERIFIED_SOURCES in src/evaluation/dataset.py for the citation behind each one.
 Where a source reports a value in other units (ug/mL, uM) the conversion is noted.
 """
 
+from typing import Optional
+
 from .schema import (
     DrugNode,
     StereoisomerNode,
@@ -32,13 +34,17 @@ def add_enantiomer_pair(
     isomers: dict,
     target: dict,
     bindings: dict,
+    extra_targets: Optional[list] = None,
 ):
     """
-    Add a drug with its two enantiomers, one target, and one sourced affinity per enantiomer.
+    Add a drug with its two enantiomers, a primary target, and one sourced affinity per enantiomer.
 
     isomers:  {"R": {"name", "smiles", "role"}, "S": {...}}
     target:   {"id", "name", "gene", "uniprot", "class", "organism"}   (organism optional)
     bindings: {"R": {"type", "value", "unit", "pmid", "primary"}, "S": {...}}   (pmid optional)
+    extra_targets: optional list of {"target": {...}, "bindings": {"R": {...}, "S": {...}}} for further
+                   targets measured for the same pair (for example amisulpride at D2 and 5-HT7).
+    A target whose gene symbol is already in the graph is reused rather than duplicated.
     Molecular formula and weight are computed from the SMILES with RDKit.
     """
     from rdkit import Chem
@@ -50,28 +56,36 @@ def add_enantiomer_pair(
         id=drug_id, name=name, generic_name=name, cas_number=cas_number,
         indication=indication, description=description,
     ))
-    target_id = f"TARGET_{target['gene'].upper()}"
-    if target_id not in store.targets:
+    def ensure_target(t: dict) -> str:
+        for existing in store.targets.values():
+            if existing.gene_symbol.lower() == t["gene"].lower():
+                return existing.id
+        tid = f"TARGET_{t['gene'].upper()}"
         store.add_target(TargetNode(
-            id=target_id, name=target["name"], gene_symbol=target["gene"],
-            uniprot_id=target.get("uniprot"), target_class=target["class"],
-            organism=target.get("organism", "Homo sapiens"),
+            id=tid, name=t["name"], gene_symbol=t["gene"],
+            uniprot_id=t.get("uniprot"), target_class=t["class"],
+            organism=t.get("organism", "Homo sapiens"),
         ))
+        return tid
+
     for chir, iso in isomers.items():
         mol = Chem.MolFromSmiles(iso["smiles"])
-        iso_id = f"ISO_{chir}_{key}"
         store.add_stereoisomer(StereoisomerNode(
-            id=iso_id, parent_drug_id=drug_id, name=iso["name"],
+            id=f"ISO_{chir}_{key}", parent_drug_id=drug_id, name=iso["name"],
             chirality=ChiralityType.R_ENANTIOMER if chir == "R" else ChiralityType.S_ENANTIOMER,
             isomeric_smiles=iso["smiles"], molecular_formula=CalcMolFormula(mol),
             molecular_weight=round(MolWt(mol), 2), eudismic_role=iso.get("role"),
         ))
-        b = bindings[chir]
-        store.add_binding_relation(BindingRelation(
-            source_isomer_id=iso_id, target_id=target_id,
-            affinity_value=b["value"], affinity_type=b["type"], affinity_unit=b.get("unit", "nM"),
-            is_primary_therapeutic=b.get("primary", False), evidence_pmid=b.get("pmid"),
-        ))
+
+    for t, b_by_chir in [(target, bindings)] + [(e["target"], e["bindings"]) for e in (extra_targets or [])]:
+        target_id = ensure_target(t)
+        for chir in isomers:
+            b = b_by_chir[chir]
+            store.add_binding_relation(BindingRelation(
+                source_isomer_id=f"ISO_{chir}_{key}", target_id=target_id,
+                affinity_value=b["value"], affinity_type=b["type"], affinity_unit=b.get("unit", "nM"),
+                is_primary_therapeutic=b.get("primary", False), evidence_pmid=b.get("pmid"),
+            ))
 
 
 def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
@@ -537,6 +551,80 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
             "S": {"type": "IC50", "value": 4590.0, "pmid": "43176854", "primary": True},
             "R": {"type": "IC50", "value": 6390.0, "pmid": "43176854"},
         },
+    )
+
+    # =========================================================================
+    # 10. FLUOXETINE  (Hess et al., ChemMedChem 2011, PMID 21793219: saturation MS binding assays at
+    #     human SERT; the paper reports the two enantiomers as equipotent)
+    # =========================================================================
+    add_enantiomer_pair(
+        store, "FLUOXETINE", "Fluoxetine", "54910-89-3",
+        "Major depressive disorder",
+        "SSRI marketed as a racemate. The two enantiomers bind human SERT with about the same affinity (an example where the isomers do not differ much).",
+        isomers={
+            "R": {"name": "(R)-Fluoxetine", "smiles": "CNCC[C@@H](Oc1ccc(cc1)C(F)(F)F)c1ccccc1",
+                  "role": "Binds hSERT with Kd 5.2 nM (equipotent with (S) in the source)"},
+            "S": {"name": "(S)-Fluoxetine", "smiles": "CNCC[C@H](Oc1ccc(cc1)C(F)(F)F)c1ccccc1",
+                  "role": "Binds hSERT with Kd 4.4 nM (equipotent with (R) in the source)"},
+        },
+        target={"id": "SLC6A4", "name": "Sodium-dependent serotonin transporter", "gene": "SLC6A4",
+                "uniprot": "P31645", "class": "Transporter"},
+        bindings={
+            "R": {"type": "Kd", "value": 5.2, "pmid": "21793219", "primary": True},
+            "S": {"type": "Kd", "value": 4.4, "pmid": "21793219", "primary": True},
+        },
+    )
+
+    # =========================================================================
+    # 11. BUPIVACAINE  (Franqueza et al., Circ Res 1997, PMID 9400387: whole-cell voltage clamp of
+    #     hKv1.5 in Ltk- cells, Kd for open-channel block; R(+) is dextrobupivacaine, S(-) is levobupivacaine)
+    # =========================================================================
+    add_enantiomer_pair(
+        store, "BUPIVACAINE", "Bupivacaine", "2180-92-9",
+        "Local and regional anesthesia",
+        "Amide local anesthetic marketed as a racemate; the (S)-enantiomer is levobupivacaine. At hKv1.5 the R(+) enantiomer is the more potent blocker.",
+        isomers={
+            "R": {"name": "Dextrobupivacaine ((R)-Bupivacaine)", "smiles": "CCCCN1CCCC[C@@H]1C(=O)Nc1c(C)cccc1C",
+                  "role": "Stronger hKv1.5 blocker (Kd 4.1 uM)"},
+            "S": {"name": "Levobupivacaine ((S)-Bupivacaine)", "smiles": "CCCCN1CCCC[C@H]1C(=O)Nc1c(C)cccc1C",
+                  "role": "Weaker hKv1.5 blocker (Kd 27.3 uM)"},
+        },
+        target={"id": "KCNA5", "name": "Potassium voltage-gated channel subfamily A member 5 (Kv1.5)", "gene": "KCNA5",
+                "uniprot": "P22460", "class": "Voltage-Gated Potassium Channel"},
+        bindings={
+            "R": {"type": "Kd", "value": 4100.0, "pmid": "9400387", "primary": False},
+            "S": {"type": "Kd", "value": 27300.0, "pmid": "9400387", "primary": False},
+        },
+    )
+
+    # =========================================================================
+    # 12. AMISULPRIDE  (Hopkins et al., Clin Pharmacol Ther 2021, PMID 33961287; esamisulpride = (S),
+    #     aramisulpride = (R)). One pair, two targets, and the preferred isomer differs by target.
+    # =========================================================================
+    add_enantiomer_pair(
+        store, "AMISULPRIDE", "Amisulpride", "71675-85-9",
+        "Schizophrenia; investigated for bipolar depression",
+        "Benzamide antipsychotic marketed as a racemate. The (S)-enantiomer favours D2 and the (R)-enantiomer favours 5-HT7.",
+        isomers={
+            "R": {"name": "Aramisulpride ((R)-Amisulpride)", "smiles": "CCN1CCC[C@@H]1CNC(=O)c1cc(S(=O)(=O)CC)c(N)cc1OC",
+                  "role": "Higher affinity at 5-HT7 (Ki 47 nM); lower at D2 (Ki 140 nM)"},
+            "S": {"name": "Esamisulpride ((S)-Amisulpride)", "smiles": "CCN1CCC[C@H]1CNC(=O)c1cc(S(=O)(=O)CC)c(N)cc1OC",
+                  "role": "Higher affinity at D2 (Ki 4.0 nM); lower at 5-HT7 (Ki 1,900 nM)"},
+        },
+        target={"id": "DRD2", "name": "D(2) dopamine receptor", "gene": "DRD2", "uniprot": "P14416",
+                "class": "G-Protein Coupled Receptor"},
+        bindings={
+            "R": {"type": "Ki", "value": 140.0, "pmid": "33961287", "primary": True},
+            "S": {"type": "Ki", "value": 4.0, "pmid": "33961287", "primary": True},
+        },
+        extra_targets=[{
+            "target": {"id": "HTR7", "name": "5-hydroxytryptamine receptor 7", "gene": "HTR7", "uniprot": "P34969",
+                       "class": "G-Protein Coupled Receptor"},
+            "bindings": {
+                "R": {"type": "Ki", "value": 47.0, "pmid": "33961287"},
+                "S": {"type": "Ki", "value": 1900.0, "pmid": "33961287"},
+            },
+        }],
     )
 
     return store

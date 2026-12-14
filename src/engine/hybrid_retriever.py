@@ -152,6 +152,28 @@ class ThinkOnGraphRetriever:
 
         return matched_drug, target_chirality
 
+    @staticmethod
+    def _build_search_query(query: str, drug_name: str, chirality: Optional[str], graph_data: Dict[str, Any]) -> str:
+        """
+        Search text for the literature step: the user's own question, the resolved drug and isomer, and
+        the target names and gene symbols the graph holds for that drug (for the requested isomer when
+        one was given). The graph hop therefore steers the literature search; nothing is a fixed template.
+        """
+        terms: List[str] = [query, drug_name]
+        if chirality:
+            terms.append(f"({chirality})")
+        seen = set()
+        for prof in graph_data.get("isomeric_profiles", []):
+            if chirality and prof.get("isomer", {}).get("chirality") != chirality:
+                continue
+            for b in prof.get("target_bindings", []):
+                tgt = b.get("target", {})
+                for text in (tgt.get("gene_symbol"), tgt.get("name")):
+                    if text and text not in seen:
+                        seen.add(text)
+                        terms.append(text)
+        return " ".join(terms)
+
     def retrieve(
         self,
         query: str,
@@ -200,7 +222,7 @@ class ThinkOnGraphRetriever:
         if self.compound_guardrail:
             compound_filter = known_drug or NO_KNOWN_COMPOUND
         lit_results = self.vector_store.search(
-            query=f"{drug_name} {final_chirality or ''} target binding mechanism",
+            query=self._build_search_query(query, drug_name, final_chirality, graph_data),
             chirality_filter=final_chirality,
             top_k=top_k_lit,
             compound_filter=compound_filter,
@@ -238,7 +260,7 @@ class ThinkOnGraphRetriever:
         r_bindings = {b["target"]["gene_symbol"]: b["affinity"] for b in r_profile.get("target_bindings", [])}
         s_bindings = {b["target"]["gene_symbol"]: b["affinity"] for b in s_profile.get("target_bindings", [])}
 
-        common_targets = set(r_bindings.keys()).intersection(set(s_bindings.keys()))
+        common_targets = sorted(set(r_bindings.keys()).intersection(set(s_bindings.keys())))  # sorted: stable order
         comparisons = []
 
         for target in common_targets:

@@ -72,3 +72,14 @@ def test_evaluation_benchmark_endpoint():
     data = response.json()
     assert data["total_benchmark_queries"] > 0
     assert "metrics" in data
+
+
+def test_presets_cover_every_benchmark_drug():
+    response = client.get("/api/v1/presets")
+    assert response.status_code == 200
+    presets = response.json()
+    assert len(presets) >= 12
+    keys = {p["key"] for p in presets}
+    assert {"thalidomide", "fluoxetine", "bupivacaine", "amisulpride"} <= keys
+    for p in presets:
+        assert p["queryR"] and p["queryS"] and p["smilesR"] and p["smilesS"], p["key"]

@@ -22,6 +22,7 @@ from ..graph import get_graph_store, seed_stereochemical_knowledge_graph
 from ..vector import get_vector_store
 from ..engine import ThinkOnGraphRetriever, PharmacologicalReasoner, SARReport
 from ..evaluation import BenchmarkRunner
+from ..evaluation.dataset import get_benchmark_queries
 
 
 @asynccontextmanager
@@ -126,6 +127,44 @@ async def health_check():
     }
 
 
+@app.get("/api/v1/presets", tags=["System"])
+async def get_presets():
+    """
+    One preset per benchmark drug, built from the benchmark queries and the graph's isomeric SMILES,
+    so the UI offers every drug the benchmark covers rather than a hand-written short list.
+    """
+    store = get_graph_store()
+    presets: Dict[str, Dict[str, Any]] = {}
+    for q in get_benchmark_queries():
+        key = q.compound.lower()
+        entry = presets.get(key)
+        if entry is None:
+            profiles = store.find_chiral_disparity(q.compound).get("isomeric_profiles", [])
+            smiles = {}
+            for prof in profiles:
+                iso = prof.get("isomer", {})
+                chir = getattr(iso.get("chirality"), "value", iso.get("chirality"))
+                smiles[chir] = iso.get("isomeric_smiles")
+            entry = presets[key] = {
+                "key": key,
+                "drugName": q.compound,
+                "targetGene": q.target_gene,
+                "queryR": None,
+                "queryS": None,
+                "smilesR": smiles.get("R"),
+                "smilesS": smiles.get("S"),
+            }
+        slot = "queryR" if q.target_chirality == "R" else "queryS"
+        if entry[slot] is None:
+            entry[slot] = q.query
+    for entry in presets.values():
+        # a drug with a benchmark question for only one isomer still gets a usable question for the other
+        for slot, chir in (("queryR", "R"), ("queryS", "S")):
+            if entry[slot] is None:
+                entry[slot] = f"What is known about the target binding of ({chir})-{entry['drugName']}?"
+    return list(presets.values())
+
+
 @app.post("/api/v1/cheminformatics/analyze", response_model=MolecularProfile, tags=["Cheminformatics"])
 async def analyze_molecule(payload: AnalyzeMolRequest):
     """
@@ -190,7 +229,7 @@ async def query_chiral_rag(payload: RAGQueryRequest):
 @app.get("/api/v1/evaluation/benchmark", tags=["Evaluation"])
 async def run_comparative_benchmark():
     """
-    Executes the benchmark suite comparing Naive 2D Vector RAG vs. ChiralGraph-RAG.
+    Executes the benchmark suite comparing an unfiltered lexical baseline with ChiralGraph-RAG v1 and v2.
     Returns measured discrimination, hallucination, affinity and retrieval metrics with scope notes.
     """
     return benchmark_runner.run_benchmark()

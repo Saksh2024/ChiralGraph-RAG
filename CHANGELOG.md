@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - dynamic query, labelled racemates, three more drugs
+
+### Changed
+- The literature search query is built per request from the user's question, the resolved drug and isomer, and the target names and gene symbols the graph stores for that drug (`ThinkOnGraphRetriever._build_search_query`), replacing the fixed "{drug} {chirality} target binding mechanism" template. On the earlier 17-query set this raised v1 recall from 0.85 to 1.00 and v1 strict discrimination from 13/17 to 15/17; v2 was unchanged.
+- The benchmark reports isomer discrimination two ways: strict, and with racemate chunks that the system returned labelled as not isomer-specific not counted against it (`discrimination_rate_racemate_flagged`). The labelled version is close to structural and credits the system for passing the author's RS tag through; the strict version is kept. The result file records both definitions.
+- Executive summaries state the stronger isomer for every shared target, in a stable order (the eudismic analysis iterated a set, so the target named first could change between runs).
+- UI: preset chips are built from the new `GET /api/v1/presets` (one per benchmark drug, 12 instead of 4); the benchmark tab shows naive, v1 and v2 side by side with a per-query column for each version and a "Racemate labelled" badge.
+- Docs: the in-memory index is described as lexical (Jaccard), not cosine or dense; the unimplemented Qdrant backend is stated as such. A claim that (R)-verapamil is cleared faster on first pass was removed from `KNOWLEDGEBASE.md` because nothing fetched supports it for humans.
+
+### Added
+- Fluoxetine (Hess 2011, PMID 21793219; Kd 4.4 and 5.2 nM, reported as equipotent), bupivacaine (Franqueza 1997, PMID 9400387; Kd 27.3 and 4.1 uM at hKv1.5) and amisulpride (Hopkins 2021, PMID 33961287; D2 and 5-HT7, the stronger isomer flips between targets), each with both isomers, corpus chunks and queries. The benchmark is now 25 queries over 12 drugs and 29 chunks.
+- `add_enantiomer_pair` accepts extra targets and reuses an existing target with the same gene symbol (citalopram and fluoxetine share the SERT node).
+- Eight tests: dynamic query, the labelled-racemate metric (including that other-isomer chunks are never forgiven), amisulpride's flipping preference, stable multi-target summaries, isomer-name resolution for the new drugs, target reuse, and the presets endpoint. The suite is 52 tests.
+
+### Looked at and dropped
+- Citalopram (R) value (no abstract gives both isomers), modafinil (no values in the abstract, full text unavailable), citalopram on Nav1.5 (percent block at one concentration only), praziquantel (no numeric values in the abstract).
+
 ## [Unreleased] - computed guardrail, v2 default
 
 ### Changed

@@ -216,9 +216,9 @@ def test_ground_truth_matches_the_graph_value_for_each_query():
         assert any(within_tolerance(v, q.ground_truth_affinity_nm, 0.001) for v in values), q.id
 
 
-def test_benchmark_covers_nine_drugs_and_both_isomers():
+def test_benchmark_covers_twelve_drugs_and_both_isomers():
     qs = get_benchmark_queries()
-    assert len({q.compound for q in qs}) >= 9
+    assert len({q.compound for q in qs}) >= 12
     assert all(q.verified and q.source_pmid in VERIFIED_SOURCES for q in qs)
 
 
@@ -268,3 +268,83 @@ def test_benchmark_records_both_chiralgraph_versions():
     assert sum(r["chiralgraph_rag_retrieval"]["wrong_compound"] for r in s["detailed_case_results_compound_filter"]) == 0
     assert sum(r["chiralgraph_rag_retrieval"]["wrong_compound"] for r in s["detailed_case_results"]) > 0
     assert m["chiralgraph_rag_compound_filter"]["hallucination_rate"]["count"] <= m["chiralgraph_rag"]["hallucination_rate"]["count"]
+
+
+# ── 7. Dynamic search query, labelled-racemate metric, and the added same-source pairs ──────────
+
+def test_search_query_is_built_from_the_question_and_the_graph_not_a_fixed_template():
+    r = ThinkOnGraphRetriever()
+    q = "What is the dopamine D2 receptor affinity of (R)-amisulpride, aramisulpride?"
+    drug, chir = r._extract_query_metadata(q)
+    graph = r.graph_store.find_chiral_disparity(drug)
+    text = r._build_search_query(q, drug, "R", graph)
+    assert q in text and "Amisulpride" in text
+    assert "DRD2" in text and "HTR7" in text                 # targets come from the graph
+    assert "target binding mechanism" not in text           # the old fixed words are gone
+    # a different drug gets different graph terms
+    other = r._build_search_query("x", "Methadone", "R", r.graph_store.find_chiral_disparity("Methadone"))
+    assert "OPRM1" in other and "DRD2" not in other
+
+
+def test_score_retrieval_forgives_only_labelled_racemate_chunks():
+    from src.evaluation.metrics import score_retrieval
+    corpus = get_default_literature_corpus()
+    by_id = {c.chunk_id: c for c in corpus}
+    s_chunk, rs_chunk, r_chunk = by_id["LIT_THAL_001"], by_id["LIT_THAL_003"], by_id["LIT_THAL_002"]
+    # racemate chunk returned unlabelled: strict and flagged metrics both fail
+    a = score_retrieval([s_chunk, rs_chunk], corpus, "Thalidomide", "S", flagged_ids=set())
+    assert a["discriminated"] is False and a["discriminated_if_flagged"] is False
+    # same chunks, racemate chunk labelled: strict still fails, flagged metric passes
+    b = score_retrieval([s_chunk, rs_chunk], corpus, "Thalidomide", "S", flagged_ids={"LIT_THAL_003"})
+    assert b["discriminated"] is False and b["discriminated_if_flagged"] is True
+    # an other-isomer chunk is never forgiven, even if someone marks it flagged
+    c = score_retrieval([s_chunk, r_chunk], corpus, "Thalidomide", "S", flagged_ids={"LIT_THAL_002"})
+    assert c["discriminated_if_flagged"] is False
+    # no target-isomer chunk at all is never a success
+    d = score_retrieval([rs_chunk], corpus, "Thalidomide", "S", flagged_ids={"LIT_THAL_003"})
+    assert d["discriminated_if_flagged"] is False
+
+
+def test_flagged_discrimination_never_exceeds_what_the_system_labelled():
+    s = BenchmarkRunner().run_benchmark()
+    for key in ("detailed_case_results", "detailed_case_results_compound_filter"):
+        for r in s[key]:
+            assert r["chiralgraph_rag_discriminated_if_flagged"] >= r["chiralgraph_rag_discriminated"]
+            assert r["naive_rag_discriminated_if_flagged"] == r["naive_rag_discriminated"]   # naive labels nothing
+    m = s["metrics"]
+    assert m["naive_rag"]["discrimination_rate_racemate_flagged"]["count"] == m["naive_rag"]["stereoisomer_discrimination_rate"]["count"]
+
+
+def test_amisulpride_preferred_isomer_flips_between_targets():
+    store = InMemoryGraphStore()
+    seed_stereochemical_knowledge_graph(store)
+    prof = store.find_chiral_disparity("Amisulpride")["isomeric_profiles"]
+    val = {(p["isomer"]["chirality"].value, b["target"]["gene_symbol"]): b["affinity"]["affinity_value"]
+           for p in prof for b in p["target_bindings"]}
+    assert val[("S", "DRD2")] < val[("R", "DRD2")]      # esamisulpride favours D2
+    assert val[("R", "HTR7")] < val[("S", "HTR7")]      # aramisulpride favours 5-HT7
+    assert val == {("R", "DRD2"): 140.0, ("S", "DRD2"): 4.0, ("R", "HTR7"): 47.0, ("S", "HTR7"): 1900.0}
+
+
+def test_report_states_every_target_in_a_stable_order():
+    r = ThinkOnGraphRetriever()
+    reasoner = PharmacologicalReasoner(llm_provider="mock")
+    texts = {reasoner.generate_dossier(r.retrieve("What is the D2 affinity of (S)-amisulpride?", chirality="S")).executive_summary
+             for _ in range(3)}
+    assert len(texts) == 1
+    text = texts.pop()
+    assert "at DRD2" in text and "at HTR7" in text
+    assert text.index("DRD2") < text.index("HTR7")
+
+
+def test_new_drugs_resolve_by_isomer_name():
+    r = ThinkOnGraphRetriever()
+    assert r._extract_query_metadata("levobupivacaine block of Kv1.5") == ("Bupivacaine", "S")
+    assert r._extract_query_metadata("What does aramisulpride bind?") == ("Amisulpride", "R")
+    assert r._extract_query_metadata("Fluoxetine and SERT")[0] == "Fluoxetine"
+
+
+def test_shared_serotonin_transporter_node_is_reused_not_duplicated():
+    store = InMemoryGraphStore()
+    seed_stereochemical_knowledge_graph(store)
+    assert [t.id for t in store.targets.values() if t.gene_symbol == "SLC6A4"] == ["TARGET_SERT"]

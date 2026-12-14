@@ -95,7 +95,7 @@ APP_PORT=8000
 # Graph Backend: NetworkX (zero external dependencies)
 GRAPH_BACKEND=networkx
 
-# Vector Backend: In-Memory Cosine Similarity
+# Vector Backend: in-memory lexical (Jaccard) index
 VECTOR_BACKEND=memory
 
 # LLM Provider: Deterministic Offline Pharmacological Reasoner
@@ -135,54 +135,62 @@ Run the full integration and unit test suite before launching the server:
 python -m pytest -v
 ```
 
-### Expected Output (44 Passing Tests):
+### Expected Output (52 Passing Tests):
 ```text
-tests/test_api.py::test_root_ui_endpoint PASSED                          [  2%]
-tests/test_api.py::test_health_endpoint PASSED                           [  4%]
-tests/test_api.py::test_cheminformatics_analyze PASSED                   [  6%]
-tests/test_api.py::test_graph_drug_endpoint PASSED                       [  9%]
-tests/test_api.py::test_rag_query_endpoint PASSED                        [ 11%]
-tests/test_api.py::test_rag_query_for_unknown_drug_is_not_verified PASSED [ 13%]
-tests/test_api.py::test_evaluation_benchmark_endpoint PASSED             [ 15%]
-tests/test_benchmark.py::test_benchmark_has_no_literal_result_flags PASSED [ 18%]
-tests/test_benchmark.py::test_naive_result_changes_when_corpus_changes PASSED [ 20%]
-tests/test_benchmark.py::test_naive_isomer_contamination_depends_on_wrong_isomer_chunks PASSED [ 22%]
-tests/test_benchmark.py::test_wrong_dossier_is_flagged_as_hallucinated PASSED [ 25%]
-tests/test_benchmark.py::test_correct_report_is_not_flagged_by_the_isomer_check PASSED [ 27%]
-tests/test_benchmark.py::test_hallucination_definition_true_cases PASSED [ 29%]
-tests/test_benchmark.py::test_hallucination_definition_false_cases PASSED [ 31%]
-tests/test_benchmark.py::test_extract_affinities_and_units PASSED        [ 34%]
-tests/test_benchmark.py::test_classify_chunk_categories PASSED           [ 36%]
-tests/test_benchmark.py::test_wilson_interval_bounds PASSED              [ 38%]
-tests/test_benchmark.py::test_runner_reports_scope_and_definition PASSED [ 40%]
-tests/test_benchmark.py::test_every_query_has_a_source_and_a_gold_chunk PASSED [ 43%]
-tests/test_benchmark.py::test_seeded_smiles_match_declared_chirality PASSED [ 45%]
-tests/test_benchmark.py::test_every_pmid_in_the_seed_and_corpus_is_a_verified_source PASSED [ 47%]
-tests/test_benchmark.py::test_ground_truth_matches_the_graph_value_for_each_query PASSED [ 50%]
-tests/test_benchmark.py::test_benchmark_covers_nine_drugs_and_both_isomers PASSED [ 52%]
-tests/test_benchmark.py::test_retriever_resolves_isomer_specific_names PASSED [ 54%]
-tests/test_benchmark.py::test_store_compound_filter_keeps_only_that_compound PASSED [ 56%]
-tests/test_benchmark.py::test_compound_guardrail_is_on_by_default_and_changes_the_evidence PASSED [ 59%]
-tests/test_benchmark.py::test_compound_guardrail_returns_nothing_for_an_unknown_drug PASSED [ 61%]
-tests/test_benchmark.py::test_benchmark_records_both_chiralgraph_versions PASSED [ 63%]
-tests/test_cheminformatics.py::test_cip_stereocenter_detection PASSED    [ 65%]
-tests/test_cheminformatics.py::test_stereoisomer_enumeration PASSED      [ 68%]
-tests/test_cheminformatics.py::test_3d_conformer_generation PASSED       [ 70%]
-tests/test_cheminformatics.py::test_ketamine_and_ofloxacin_chirality PASSED [ 72%]
-tests/test_graph.py::test_seed_graph_stats PASSED                        [ 75%]
-tests/test_graph.py::test_thalidomide_disparity PASSED                   [ 77%]
-tests/test_graph.py::test_citalopram_disparity PASSED                    [ 79%]
-tests/test_graph.py::test_ketamine_disparity PASSED                      [ 81%]
-tests/test_graph.py::test_ofloxacin_disparity PASSED                     [ 84%]
-tests/test_retriever.py::test_retriever_thalidomide_dossier PASSED       [ 86%]
-tests/test_retriever.py::test_reasoner_sar_report_generation PASSED      [ 88%]
-tests/test_retriever.py::test_racemate_chunks_are_kept_but_flagged PASSED [ 90%]
-tests/test_retriever.py::test_flags_reach_the_report_and_literature_list PASSED [ 93%]
-tests/test_retriever.py::test_query_naming_no_known_drug_fails_the_guardrail PASSED [ 95%]
-tests/test_retriever.py::test_reasoner_rechecks_a_dossier_whose_evidence_was_altered PASSED [ 97%]
+tests/test_api.py::test_root_ui_endpoint PASSED                          [  1%]
+tests/test_api.py::test_health_endpoint PASSED                           [  3%]
+tests/test_api.py::test_cheminformatics_analyze PASSED                   [  5%]
+tests/test_api.py::test_graph_drug_endpoint PASSED                       [  7%]
+tests/test_api.py::test_rag_query_endpoint PASSED                        [  9%]
+tests/test_api.py::test_rag_query_for_unknown_drug_is_not_verified PASSED [ 11%]
+tests/test_api.py::test_evaluation_benchmark_endpoint PASSED             [ 13%]
+tests/test_api.py::test_presets_cover_every_benchmark_drug PASSED        [ 15%]
+tests/test_benchmark.py::test_benchmark_has_no_literal_result_flags PASSED [ 17%]
+tests/test_benchmark.py::test_naive_result_changes_when_corpus_changes PASSED [ 19%]
+tests/test_benchmark.py::test_naive_isomer_contamination_depends_on_wrong_isomer_chunks PASSED [ 21%]
+tests/test_benchmark.py::test_wrong_dossier_is_flagged_as_hallucinated PASSED [ 23%]
+tests/test_benchmark.py::test_correct_report_is_not_flagged_by_the_isomer_check PASSED [ 25%]
+tests/test_benchmark.py::test_hallucination_definition_true_cases PASSED [ 26%]
+tests/test_benchmark.py::test_hallucination_definition_false_cases PASSED [ 28%]
+tests/test_benchmark.py::test_extract_affinities_and_units PASSED        [ 30%]
+tests/test_benchmark.py::test_classify_chunk_categories PASSED           [ 32%]
+tests/test_benchmark.py::test_wilson_interval_bounds PASSED              [ 34%]
+tests/test_benchmark.py::test_runner_reports_scope_and_definition PASSED [ 36%]
+tests/test_benchmark.py::test_every_query_has_a_source_and_a_gold_chunk PASSED [ 38%]
+tests/test_benchmark.py::test_seeded_smiles_match_declared_chirality PASSED [ 40%]
+tests/test_benchmark.py::test_every_pmid_in_the_seed_and_corpus_is_a_verified_source PASSED [ 42%]
+tests/test_benchmark.py::test_ground_truth_matches_the_graph_value_for_each_query PASSED [ 44%]
+tests/test_benchmark.py::test_benchmark_covers_twelve_drugs_and_both_isomers PASSED [ 46%]
+tests/test_benchmark.py::test_retriever_resolves_isomer_specific_names PASSED [ 48%]
+tests/test_benchmark.py::test_store_compound_filter_keeps_only_that_compound PASSED [ 50%]
+tests/test_benchmark.py::test_compound_guardrail_is_on_by_default_and_changes_the_evidence PASSED [ 51%]
+tests/test_benchmark.py::test_compound_guardrail_returns_nothing_for_an_unknown_drug PASSED [ 53%]
+tests/test_benchmark.py::test_benchmark_records_both_chiralgraph_versions PASSED [ 55%]
+tests/test_benchmark.py::test_search_query_is_built_from_the_question_and_the_graph_not_a_fixed_template PASSED [ 57%]
+tests/test_benchmark.py::test_score_retrieval_forgives_only_labelled_racemate_chunks PASSED [ 59%]
+tests/test_benchmark.py::test_flagged_discrimination_never_exceeds_what_the_system_labelled PASSED [ 61%]
+tests/test_benchmark.py::test_amisulpride_preferred_isomer_flips_between_targets PASSED [ 63%]
+tests/test_benchmark.py::test_report_states_every_target_in_a_stable_order PASSED [ 65%]
+tests/test_benchmark.py::test_new_drugs_resolve_by_isomer_name PASSED    [ 67%]
+tests/test_benchmark.py::test_shared_serotonin_transporter_node_is_reused_not_duplicated PASSED [ 69%]
+tests/test_cheminformatics.py::test_cip_stereocenter_detection PASSED    [ 71%]
+tests/test_cheminformatics.py::test_stereoisomer_enumeration PASSED      [ 73%]
+tests/test_cheminformatics.py::test_3d_conformer_generation PASSED       [ 75%]
+tests/test_cheminformatics.py::test_ketamine_and_ofloxacin_chirality PASSED [ 76%]
+tests/test_graph.py::test_seed_graph_stats PASSED                        [ 78%]
+tests/test_graph.py::test_thalidomide_disparity PASSED                   [ 80%]
+tests/test_graph.py::test_citalopram_disparity PASSED                    [ 82%]
+tests/test_graph.py::test_ketamine_disparity PASSED                      [ 84%]
+tests/test_graph.py::test_ofloxacin_disparity PASSED                     [ 86%]
+tests/test_retriever.py::test_retriever_thalidomide_dossier PASSED       [ 88%]
+tests/test_retriever.py::test_reasoner_sar_report_generation PASSED      [ 90%]
+tests/test_retriever.py::test_racemate_chunks_are_kept_but_flagged PASSED [ 92%]
+tests/test_retriever.py::test_flags_reach_the_report_and_literature_list PASSED [ 94%]
+tests/test_retriever.py::test_query_naming_no_known_drug_fails_the_guardrail PASSED [ 96%]
+tests/test_retriever.py::test_reasoner_rechecks_a_dossier_whose_evidence_was_altered PASSED [ 98%]
 tests/test_retriever.py::test_empty_evidence_does_not_count_as_verified PASSED [100%]
 
-================== 44 passed, 1 warning in 72.36s (0:01:12) ===================
+================== 52 passed, 1 warning in 136.51s (0:02:16) ==================
 ```
 
 ---
@@ -228,7 +236,7 @@ docker compose --profile full up --build
 Open **[http://localhost:8000](http://localhost:8000)** in your browser. The dashboard contains four specialized workspaces:
 
 ### 1️⃣ Think-on-Graph RAG Studio (Main Tab)
-* **Benchmark Presets:** Click on the preset chips at the top (**Thalidomide**, **Citalopram**, **Ketamine**, or **Ofloxacin**) to load known stereochemical dilemmas.
+* **Benchmark Presets:** Click one of the preset chips at the top (one per benchmark drug: thalidomide, citalopram, ketamine, ofloxacin, cetirizine, methadone, baclofen, tramadol, ropivacaine, fluoxetine, bupivacaine, amisulpride) to load a known stereochemical case. The chips, questions and SMILES come from `/api/v1/presets`.
 * **Synthesize SAR Dossier:** Click **Synthesize SAR Dossier** to trigger the 4-step hybrid pipeline:
   1. *RDKit CIP Stereocenter Verification*
   2. *Deterministic Knowledge Graph Path Traversal*
@@ -261,12 +269,12 @@ Open **[http://localhost:8000](http://localhost:8000)** in your browser. The das
 * **Drug Selector:** Select any of the benchmark molecules from the dropdown to instantly filter and highlight subgraph connectivity and eudismic roles.
 
 ### 4️⃣ Quantitative Benchmark Suite
-* **Comparative Evaluation:** Click **"Run Live Evaluation"** to score Naive (unfiltered lexical) retrieval and ChiralGraph-RAG on 17 benchmark queries over 9 drugs. The page shows the scope note, and every tile and badge is read from the result.
-* **Measured results** (full output and definitions in `docs/benchmark_results.json`; see the README table for intervals; the UI shows ChiralGraph-RAG v1, the isomer-only filter):
-  * **Isomer discrimination:** 13/17 (v1), 14/17 (v2, with compound filter) vs. 1/17 (Naive)
-  * **Isomer-conflation hallucination:** 0/17 (v1 and v2) vs. 15/17 (Naive)
-  * **Any-source hallucination (also counts values from other compounds):** 17/17 (v1), 0/17 (v2) vs. 17/17 (Naive)
-  * **Target-isomer affinity correct (within 5%):** 17/17 (v1 and v2) vs. 13/17 (Naive)
+* **Comparative Evaluation:** Click **"Run Live Evaluation"** to score Naive (unfiltered lexical) retrieval and ChiralGraph-RAG v1 and v2 on 25 benchmark queries over 12 drugs. The page shows the scope note, a three-way comparison table and a per-query table. Expected results (2026-12-15):
+  * **Isomer discrimination, strict:** 24/25 (v1), 22/25 (v2) vs. 1/25 (Naive). v1 scores higher by an artifact: its top-4 is filled with other drugs' chunks, which crowds out the racemate chunk the strict metric penalises.
+  * **Isomer discrimination, racemate chunks labelled:** 25/25 (v1 and v2) vs. 1/25 (Naive)
+  * **Isomer-conflation hallucination:** 0/25 (v1 and v2) vs. 23/25 (Naive)
+  * **Any-source hallucination (also counts values from other compounds):** 25/25 (v1), 0/25 (v2) vs. 25/25 (Naive)
+  * **Target-isomer affinity correct (within 5%):** 25/25 (v1 and v2) vs. 18/25 (Naive)
   * The benchmark measures retrieval isolation on a curated corpus, not clinical safety.
 
 ---

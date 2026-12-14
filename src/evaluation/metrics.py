@@ -122,8 +122,18 @@ def score_retrieval(
     corpus: Sequence[LiteratureChunk],
     compound: str,
     target: str,
+    flagged_ids: Optional[set] = None,
 ) -> Dict[str, float]:
-    """Retrieval isolation: category counts, precision@k and recall against on-target chunks in the corpus."""
+    """
+    Retrieval isolation: category counts, precision@k and recall against on-target chunks in the corpus.
+
+    Two discrimination flags are returned. `discriminated` is strict: any same-compound racemate (RS/ALL)
+    chunk in the results breaks it. `discriminated_if_flagged` forgives racemate chunks whose ids are in
+    `flagged_ids`, i.e. the system returned them labelled as not isomer-specific. That label comes from the
+    author's RS tag on the chunk, so it measures that the system passes the tag on, not that anything read
+    the text and recognised a mixture. Wrong-isomer chunks are never forgiven.
+    """
+    flagged_ids = flagged_ids or set()
     cats = [classify_chunk(c, compound, target) for c in chunks]
     gold = {c.chunk_id for c in corpus if classify_chunk(c, compound, target) == "on_target"}
     got = {c.chunk_id for c, k in zip(chunks, cats) if k == "on_target"}
@@ -140,6 +150,9 @@ def score_retrieval(
         # discriminated: the target isomer's evidence was found and no same-compound
         # evidence about another isomer (or an unseparated mixture) came with it
         "discriminated": bool(got) and cats.count("wrong_isomer") == 0 and cats.count("unresolved") == 0,
+        "unresolved_unflagged": sum(1 for c, k in zip(chunks, cats) if k == "unresolved" and c.chunk_id not in flagged_ids),
+        "discriminated_if_flagged": bool(got) and cats.count("wrong_isomer") == 0
+        and all(c.chunk_id in flagged_ids for c, k in zip(chunks, cats) if k == "unresolved"),
     }
 
 

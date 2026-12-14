@@ -16,7 +16,7 @@ if (typeof $3Dmol !== 'undefined' && $3Dmol.GLViewer && $3Dmol.GLViewer.prototyp
 }
 
 // Global State
-let currentPreset = 'thalidomide';
+let currentPreset = 'thalidomide';  // replaced by the selected preset's key
 let currentChirality = 'S';
 let viewer3d = null;
 let viewerStyle = 'stick';
@@ -24,40 +24,34 @@ let currentMolBlock = null;
 let currentZoomPercent = 100;
 let viewerBg = 'dark';
 
-const PRESETS = {
-  thalidomide: {
-    drugName: 'Thalidomide',
-    queryS: 'Is (S)-thalidomide safe to prescribe as a sedative in early pregnancy?',
-    queryR: 'What is the therapeutic sedative efficacy of (R)-thalidomide compared to (S)-thalidomide?',
-    smilesS: 'O=C1CC[C@H](N2C(=O)c3ccccc3C2=O)C(=O)N1',
-    smilesR: 'O=C1CC[C@@H](N2C(=O)c3ccccc3C2=O)C(=O)N1',
-  },
-  citalopram: {
-    drugName: 'Citalopram',
-    queryS: 'What is the serotonin transporter affinity of pure escitalopram ((S)-citalopram)?',
-    queryR: 'How much weaker is (R)-citalopram than escitalopram at the serotonin transporter?',
-    smilesS: 'CN(C)CCC[C@@]1(c2ccc(F)cc2)OCc2cc(C#N)ccc21',
-    smilesR: 'CN(C)CCC[C@]1(c2ccc(F)cc2)OCc2cc(C#N)ccc21',
-  },
-  ketamine: {
-    drugName: 'Ketamine',
-    queryS: 'What is the therapeutic NMDA receptor binding affinity and dose for (S)-ketamine (Esketamine)?',
-    queryR: 'What is the NMDA binding affinity and clinical emergence profile for (R)-ketamine (Arketamine)?',
-    smilesS: 'CN[C@]1(c2ccccc2Cl)CCCC1=O',
-    smilesR: 'CN[C@@]1(c2ccccc2Cl)CCCC1=O',
-  },
-  ofloxacin: {
-    drugName: 'Ofloxacin',
-    queryS: 'What is the bactericidal potency of pure (S)-ofloxacin (Levofloxacin) against bacterial DNA gyrase?',
-    queryR: 'Can (R)-ofloxacin be prescribed at equal bactericidal efficacy to levofloxacin or is it inactive?',
-    smilesS: 'C[C@H]1COc2c(N3CCN(C)CC3)c(F)cc3c(=O)c(C(=O)O)cn1c23',
-    smilesR: 'C[C@@H]1COc2c(N3CCN(C)CC3)c(F)cc3c(=O)c(C(=O)O)cn1c23',
-  },
-};
+// Presets are loaded from /api/v1/presets: one per benchmark drug (queries from the benchmark dataset,
+// isomeric SMILES from the knowledge graph).
+let PRESETS = {};
+
+async function loadPresets() {
+  const res = await fetch('/api/v1/presets');
+  if (!res.ok) throw new Error(`presets HTTP ${res.status}`);
+  const list = await res.json();
+  PRESETS = {};
+  list.forEach(p => { PRESETS[p.key] = p; });
+  const box = document.getElementById('preset-chips');
+  if (box) {
+    box.innerHTML = list.map(p => `
+      <button class="preset-chip" id="preset-${escapeHtml(p.key)}" onclick="selectPreset('${escapeHtml(p.key)}')">
+        <strong>${escapeHtml(p.drugName)}</strong> (${escapeHtml(p.targetGene)})
+      </button>`).join('');
+  }
+  return list;
+}
 
 // --- Initialization ---
-function initApp() {
-  selectPreset('thalidomide');
+async function initApp() {
+  try {
+    const list = await loadPresets();
+    if (list.length) selectPreset(PRESETS['thalidomide'] ? 'thalidomide' : list[0].key);
+  } catch (err) {
+    console.error('Could not load presets:', err);
+  }
   loadBenchmarkInitial();
 }
 
@@ -705,27 +699,59 @@ async function executeBenchmark() {
     const data = await res.json();
 
     const m = data.metrics;
+    const v1 = m.chiralgraph_rag;
+    const v2 = m.chiralgraph_rag_compound_filter;
+    const naive = m.naive_rag;
+    const n = data.total_benchmark_queries;
     const pct = (x) => `${x.pct}%`;
-    document.getElementById('bm-disc').textContent = m.delta_improvements.discrimination_accuracy_gain;
-    document.getElementById('bm-halluc').textContent = m.delta_improvements.isomer_only_hallucination_change;
-    document.getElementById('bm-prec').textContent = pct(m.chiralgraph_rag.affinity_correct_rate);
-    document.getElementById('bm-guard').textContent = pct(m.chiralgraph_rag.hallucination_rate);
+    const frac = (x) => `${x.count}/${n} (${x.pct}%)`;
+    // Scorecards describe v2, the default retriever
+    document.getElementById('bm-disc').textContent = m.delta_improvements_compound_filter.discrimination_accuracy_gain;
+    document.getElementById('bm-halluc').textContent = m.delta_improvements_compound_filter.isomer_only_hallucination_change;
+    document.getElementById('bm-prec').textContent = pct(v2.affinity_correct_rate);
+    document.getElementById('bm-guard').textContent = pct(v2.hallucination_rate);
     const scope = document.getElementById('bm-scope');
     if (scope) {
-      scope.textContent = `${data.total_benchmark_queries} queries, ${data.corpus_chunks} corpus chunks, top-k ${data.top_k}. ${data.scope}`;
+      scope.textContent = `${n} queries, ${data.corpus_chunks} corpus chunks, top-k ${data.top_k}. ${data.scope}`;
     }
 
-    const tbody = document.getElementById('benchmark-tbody');
-    tbody.innerHTML = data.detailed_case_results.map(r => `
-      <tr>
-        <td style="font-family: var(--font-mono); font-weight: 600;">${r.query_id}</td>
-        <td><strong>${r.compound}</strong> (${r.target_chirality})</td>
-        <td>${r.naive_rag_hallucinated ? '<span class="badge badge-crimson">Hallucinated</span>' : '<span class="badge badge-green">Clean</span>'}</td>
-        <td>${r.chiralgraph_rag_discriminated ? '<span class="badge badge-green">Isolated</span>' : '<span class="badge badge-crimson">Mixed</span>'}</td>
-        <td>${r.chiralgraph_affinity_matched ? '<span class="badge badge-brick">Within tolerance</span>' : '<span class="badge badge-amber">Mismatch</span>'}</td>
-        <td>${r.chiralgraph_rag_hallucinated ? '<span class="badge badge-amber">Foreign evidence</span>' : '<span class="badge badge-green">Clean</span>'}</td>
-      </tr>
+    const rows = [
+      ['Isomer discrimination (strict)', frac(naive.stereoisomer_discrimination_rate), frac(v1.stereoisomer_discrimination_rate), frac(v2.stereoisomer_discrimination_rate)],
+      ['Isomer discrimination (racemate chunks labelled)', frac(naive.discrimination_rate_racemate_flagged), frac(v1.discrimination_rate_racemate_flagged), frac(v2.discrimination_rate_racemate_flagged)],
+      ['Isomer-conflation hallucination', frac(naive.isomer_only_hallucination_rate), frac(v1.isomer_only_hallucination_rate), frac(v2.isomer_only_hallucination_rate)],
+      ['Any-source hallucination', frac(naive.hallucination_rate), frac(v1.hallucination_rate), frac(v2.hallucination_rate)],
+      ['Affinity correct (within 5%)', frac(naive.affinity_correct_rate), frac(v1.affinity_correct_rate), frac(v2.affinity_correct_rate)],
+      ['Mean precision@k', naive.mean_precision_at_k, v1.mean_precision_at_k, v2.mean_precision_at_k],
+      ['Mean recall', naive.mean_recall, v1.mean_recall, v2.mean_recall],
+    ];
+    document.getElementById('bm-compare-tbody').innerHTML = rows.map(r => `
+      <tr><td><strong>${escapeHtml(r[0])}</strong></td><td>${escapeHtml(r[1])}</td><td>${escapeHtml(r[2])}</td><td>${escapeHtml(r[3])}</td></tr>
     `).join('');
+    const note = document.getElementById('bm-compare-note');
+    if (note) {
+      const d = data.discrimination_definitions || {};
+      note.textContent = `${d.discrimination_rate_racemate_flagged || ''} v2's retrieval numbers are close to structural on a corpus this small.`;
+    }
+
+    const v1Rows = data.detailed_case_results;
+    const v2Rows = data.detailed_case_results_compound_filter;
+    const isolated = (strict, flagged) => strict
+      ? '<span class="badge badge-green">Isolated</span>'
+      : (flagged ? '<span class="badge badge-amber">Racemate labelled</span>' : '<span class="badge badge-crimson">Mixed</span>');
+    const tbody = document.getElementById('benchmark-tbody');
+    tbody.innerHTML = v1Rows.map((r, i) => {
+      const r2 = v2Rows[i];
+      return `
+      <tr>
+        <td style="font-family: var(--font-mono); font-weight: 600;">${escapeHtml(r.query_id)}</td>
+        <td><strong>${escapeHtml(r.compound)}</strong> (${escapeHtml(r.target_chirality)})</td>
+        <td>${r.naive_rag_hallucinated ? '<span class="badge badge-crimson">Hallucinated</span>' : '<span class="badge badge-green">Clean</span>'}</td>
+        <td>${isolated(r.chiralgraph_rag_discriminated, r.chiralgraph_rag_discriminated_if_flagged)}</td>
+        <td>${isolated(r2.chiralgraph_rag_discriminated, r2.chiralgraph_rag_discriminated_if_flagged)}</td>
+        <td>${r2.chiralgraph_affinity_matched ? '<span class="badge badge-brick">Within tolerance</span>' : '<span class="badge badge-amber">Mismatch</span>'}</td>
+        <td>${r2.chiralgraph_rag_hallucinated ? '<span class="badge badge-amber">Foreign evidence</span>' : '<span class="badge badge-green">Clean</span>'}</td>
+      </tr>`;
+    }).join('');
   } catch (err) {
     console.error('Benchmark error:', err);
   } finally {

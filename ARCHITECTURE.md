@@ -33,14 +33,14 @@ flowchart TD
     subgraph 2. Dual-Layer Storage & Knowledge Infrastructure
         CIP & ETKDG & ForceField --> GraphIngest[Graph Ingestion & Normalizer]
         GraphIngest --> KG[(Neo4j Stereochemical Knowledge Graph)]
-        LitIngest[PubMed / FDA / ChEMBL SAR Corpus] --> VectorIngest[Dense Semantic Embeddings]
+        LitIngest[PubMed / FDA / ChEMBL SAR Corpus] --> VectorIngest[Lexical Index]
         VectorIngest --> VDB[(Qdrant Vector Database)]
     end
 
     subgraph 3. Think-on-Graph Hybrid Retrieval Engine
         API --> QueryPlanner[Query Decomposer & Intent Router]
         QueryPlanner --> GraphTraversal[Deterministic Cypher / Subgraph Traversal]
-        QueryPlanner --> VectorRetrieval[Semantic Vector Similarity Search]
+        QueryPlanner --> VectorRetrieval[Lexical Similarity Search]
         KG -->|Stereospecific Paths & Pocket Affinities| GraphTraversal
         VDB -->|Contextual SAR Literature Chunks| VectorRetrieval
         GraphTraversal & VectorRetrieval --> ChiralGate[Stereochemical Verification Guardrail]
@@ -184,9 +184,9 @@ flowchart TD
 To ensure seamless execution across any environment:
 1. **Offline / In-Memory Mode (Zero Setup)**:
    * Uses **NetworkX** for in-memory graph operations with an equivalent Cypher-like query interface.
-   * Uses in-memory vector indexing with cosine similarity.
+   * Uses an in-memory lexical (Jaccard) index over the literature chunks.
    * Runs local or mock LLM synthesis.
 2. **Production Enterprise Mode**:
    * Connects to **Neo4j** (Aura Cloud or Local Docker via Bolt protocol).
-   * Connects to **Qdrant** for persistent dense vector similarity.
+   * A **Qdrant** backend is configured in settings and docker-compose but is not implemented in `src/vector/store.py`; the retriever always uses the in-memory lexical index.
    * Uses **Groq (Llama 3.3 70B)** or **OpenAI (GPT-4o)** for ultra-fast reasoning.
