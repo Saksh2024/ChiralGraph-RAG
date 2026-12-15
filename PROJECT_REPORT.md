@@ -60,7 +60,7 @@ To eliminate this fundamental flaw, this Major Project presents **ChiralGraph-RA
 3. **Think-on-Graph (ICLR 2024) Guarded Retrieval**: Fuses deterministic graph path exploration with an enantiomer-isolated vector store, preventing literature cross-contamination.
 4. **Pharmacological Reasoner**: Computes quantitative eudismic ratios and synthesizes grounded Structure-Activity Relationship (SAR) dossiers via deterministic rules or frontier LLMs (Llama 3.3 70B via Groq, GPT-4o).
 
-Benchmarking on 25 queries across twelve drugs (both enantiomers of eleven drugs, plus escitalopram) shows that restricting retrieval to the target isomer removed other-isomer evidence in all 25 queries (an unfiltered lexical baseline retrieved it in 23 of 25, 92.0%) and returned the target isomer's stored affinity in 25 of 25 queries (baseline: 18 of 25). The same run also shows limits: the isomer-only version (v1) lets other drugs' chunks into the evidence in every query and its precision@4 (0.29) is no better than the baseline's; adding a compound filter (v2, now the default) removed those chunks (any-source hallucination 0 of 25, precision@4 0.95, recall 1.00), though on a corpus this small that result is close to structural. Retrieved racemate chunks are kept and labelled as not isomer-specific rather than dropped. The corpus and graph are author-curated from cited papers, so the benchmark measures retrieval isolation, not clinical safety. The system is packaged as an asynchronous FastAPI microservice with a production WebGL 3D molecular visualization dashboard.
+Benchmarking on 27 queries across thirteen drugs (both enantiomers of twelve drugs, plus escitalopram) shows that restricting retrieval to the target isomer removed other-isomer evidence in all 27 queries (an unfiltered lexical baseline retrieved it in 25 of 27, 92.6%) and returned the target isomer's stored affinity in 27 of 27 queries (baseline: 19 of 27). The same run also shows limits: the isomer-only version (v1) lets other drugs' chunks into the evidence in every query and its precision@4 (0.29) is no better than the baseline's; adding a compound filter (v2, now the default) removed those chunks (any-source hallucination 0 of 27, precision@4 0.95, recall 1.00), though on a corpus this small that result is close to structural. Retrieved racemate chunks are kept and labelled as not isomer-specific rather than dropped. The corpus and graph are author-curated from cited papers, so the benchmark measures retrieval isolation, not clinical safety. The system is packaged as an asynchronous FastAPI microservice with a production WebGL 3D molecular visualization dashboard.
 
 ---
 
@@ -131,9 +131,9 @@ Cetirizine (levocetirizine $K_i = 3\text{ nM}$ vs. $(S)$ $100\text{ nM}$ at huma
 ---
 
 ### 1.4 Why Standard Vector RAG Fails (Measured Failure Modes)
-As measured in Chapter 7 (25 queries, 29-chunk curated corpus, unfiltered lexical baseline), naive retrieval shows:
-1. **Little isomer discrimination in the benchmark**: in 1 of 25 queries did the retrieved evidence contain the target isomer's chunk without also containing other-isomer or unseparated evidence.
-2. **Isomer conflation in 23 of 25 queries (92.0%)**: the retrieved evidence contained an affinity value belonging to the other isomer, which a generator would present as the target isomer's value. This is an evidence-level proxy; no LLM output was scored.
+As measured in Chapter 7 (27 queries, 31-chunk curated corpus, unfiltered lexical baseline), naive retrieval shows:
+1. **Little isomer discrimination in the benchmark**: in 1 of 27 queries did the retrieved evidence contain the target isomer's chunk without also containing other-isomer or unseparated evidence.
+2. **Isomer conflation in 25 of 27 queries (92.6%)**: the retrieved evidence contained an affinity value belonging to the other isomer, which a generator would present as the target isomer's value. This is an evidence-level proxy; no LLM output was scored.
 3. **Inability to Verify Spatial Conformations**: Text embeddings cannot perform 3D distance geometry or force field energy minimization; an LLM cannot determine if a proposed molecule incurs prohibitive steric clash in a receptor pocket.
 
 ---
@@ -706,9 +706,9 @@ curl -X POST "http://localhost:8000/api/v1/rag/query" \
 ## CHAPTER 7: RESULTS & QUANTITATIVE BENCHMARK EVALUATION
 
 ### 7.1 Experimental Setup & Evaluation Methodology
-The benchmark ([`src/evaluation/benchmark.py`](src/evaluation/benchmark.py), ground truth in [`src/evaluation/dataset.py`](src/evaluation/dataset.py), scoring in [`src/evaluation/metrics.py`](src/evaluation/metrics.py)) contains 25 queries over twelve drugs. Eleven drugs contribute one query per enantiomer (thalidomide, ketamine, ofloxacin, cetirizine, methadone, baclofen, tramadol, ropivacaine, fluoxetine, bupivacaine, amisulpride); amisulpride is measured at two targets (D2 and 5-HT7) and so contributes four queries; citalopram contributes the $(S)$ query only, because no checked source gives a numeric $(R)$ value. Each query asks for the affinity of one isomer at one target (for example $(R)$-methadone at OPRM1).
+The benchmark ([`src/evaluation/benchmark.py`](src/evaluation/benchmark.py), ground truth in [`src/evaluation/dataset.py`](src/evaluation/dataset.py), scoring in [`src/evaluation/metrics.py`](src/evaluation/metrics.py)) contains 27 queries over thirteen drugs. Twelve drugs contribute one query per enantiomer (thalidomide, ketamine, ofloxacin, cetirizine, methadone, baclofen, tramadol, ropivacaine, fluoxetine, bupivacaine, amisulpride, ibuprofen); amisulpride is measured at two targets (D2 and 5-HT7) and so contributes four queries; citalopram contributes the $(S)$ query only, because no checked source gives a numeric $(R)$ value. Each query asks for the affinity of one isomer at one target (for example $(R)$-methadone at OPRM1).
 
-Both systems read the same 29 literature chunks with top-$k$ = 4:
+Both systems read the same 31 literature chunks with top-$k$ = 4:
 - **Baseline (unfiltered lexical retrieval):** the Jaccard scorer in `InMemoryVectorStore` with no chirality filter. This is not a dense-embedding system.
 - **Proposed system (ChiralGraph-RAG):** the Think-on-Graph retriever with the isomer filter, graph traversal and the deterministic reasoner. Its literature query is built from the user's question, the resolved drug and isomer, and the target names and gene symbols the graph holds for the drug.
 
@@ -722,18 +722,18 @@ Both systems read the same 29 literature chunks with top-$k$ = 4:
 
 ### 7.2 Quantitative Comparison Matrix (Naive RAG vs. ChiralGraph-RAG)
 
-Run on 2026-12-15 with `python -m src.evaluation.benchmark`; full output in `docs/benchmark_results.json`.
+Run on 2026-12-16 with `python -m src.evaluation.benchmark`; full output in `docs/benchmark_results.json`.
 
-| Metric (out of 25 queries) | Naive (unfiltered lexical) | ChiralGraph-RAG v1 (isomer filter) | ChiralGraph-RAG v2 (isomer + compound filter) |
+| Metric (out of 27 queries) | Naive (unfiltered lexical) | ChiralGraph-RAG v1 (isomer filter) | ChiralGraph-RAG v2 (isomer + compound filter) |
 | :--- | :---: | :---: | :---: |
-| Isomer discrimination, strict | 1 (4.0%) [0.7, 19.5] | 24 (96.0%) [80.5, 99.3] | 22 (88.0%) [70.0, 95.8] |
-| Isomer discrimination, racemate chunks labelled | 1 (4.0%) [0.7, 19.5] | 25 (100.0%) [86.7, 100.0] | 25 (100.0%) [86.7, 100.0] |
-| Isomer-conflation hallucination | 23 (92.0%) [75.0, 97.8] | 0 (0.0%) [0.0, 13.3] | 0 (0.0%) [0.0, 13.3] |
-| Any-source hallucination (includes other compounds) | 25 (100.0%) [86.7, 100.0] | 25 (100.0%) [86.7, 100.0] | 0 (0.0%) [0.0, 13.3] |
-| Target-isomer affinity correct (within 5%) | 18 (72.0%) [52.4, 85.7] | 25 (100.0%) [86.7, 100.0] | 25 (100.0%) [86.7, 100.0] |
+| Isomer discrimination, strict | 1 (3.7%) [0.7, 18.3] | 26 (96.3%) [81.7, 99.3] | 24 (88.9%) [71.9, 96.1] |
+| Isomer discrimination, racemate chunks labelled | 1 (3.7%) [0.7, 18.3] | 27 (100.0%) [87.5, 100.0] | 27 (100.0%) [87.5, 100.0] |
+| Isomer-conflation hallucination | 25 (92.6%) [76.6, 97.9] | 0 (0.0%) [0.0, 12.5] | 0 (0.0%) [0.0, 12.5] |
+| Any-source hallucination (includes other compounds) | 27 (100.0%) [87.5, 100.0] | 27 (100.0%) [87.5, 100.0] | 0 (0.0%) [0.0, 12.5] |
+| Target-isomer affinity correct (within 5%) | 19 (70.4%) [51.5, 84.1] | 27 (100.0%) [87.5, 100.0] | 27 (100.0%) [87.5, 100.0] |
 | Mean precision@4 | 0.29 | 0.29 | 0.95 |
 | Mean recall of target-isomer chunks | 0.98 | 0.98 | 1.00 |
-| Compound resolved correctly | not applicable | 25 (100.0%) | 25 (100.0%) |
+| Compound resolved correctly | not applicable | 27 (100.0%) | 27 (100.0%) |
 | Liability attributed to the correct isomer | not applicable | 2 of 2 evaluated (thalidomide) | 2 of 2 evaluated (thalidomide) |
 
 v1 filters retrieved literature by isomer only. v2 (`ThinkOnGraphRetriever(compound_guardrail=True)`) also restricts it to the compound named in the query; a query naming no known drug retrieves nothing. v2 is the default, and the API and UI use it; v1 is built explicitly (`compound_guardrail=False`) and kept for comparison.
@@ -742,16 +742,16 @@ v1 filters retrieved literature by isomer only. v2 (`ThinkOnGraphRetriever(compo
 
 ### 7.3 Interpretation and Limits
 
-- **Isomer isolation.** The isomer filter removed other-isomer evidence in every query. The baseline retrieved it in 23 of 25.
-- **v1: other compounds still leak in.** The isomer guardrail filters on isomer, not on compound. With a 29-chunk corpus the top-4 results contained other drugs' chunks in all 25 queries, which carry other drugs' affinity values, so under the any-source definition v1 hallucinates on every query and its precision@4 (0.29) is no better than the baseline's (0.29).
-- **v2: the compound filter removes them.** Restricting retrieval to the compound named in the query brought any-source hallucination to 0 of 25, precision@4 to 0.95 and recall to 1.00. These retrieval numbers are close to structural on this corpus: with one or two chunks per drug, isomer and target, almost nothing is left to rank after both filters. They show the filter works as intended, not that retrieval stays this clean at scale.
-- **Strict discrimination favours v1 by an artifact.** v1 scores 24 of 25 and v2 22 of 25 on the strict metric, but v1's top-4 is filled with other drugs' chunks, which crowds out the same-drug racemate chunk the strict metric penalises. v2 retrieves that chunk and is penalised for it. This is not an advantage of v1.
+- **Isomer isolation.** The isomer filter removed other-isomer evidence in every query. The baseline retrieved it in 25 of 27.
+- **v1: other compounds still leak in.** The isomer guardrail filters on isomer, not on compound. With a 31-chunk corpus the top-4 results contained other drugs' chunks in all 27 queries, which carry other drugs' affinity values, so under the any-source definition v1 hallucinates on every query and its precision@4 (0.29) is no better than the baseline's (0.29).
+- **v2: the compound filter removes them.** Restricting retrieval to the compound named in the query brought any-source hallucination to 0 of 27, precision@4 to 0.95 and recall to 1.00. These retrieval numbers are close to structural on this corpus: with one or two chunks per drug, isomer and target, almost nothing is left to rank after both filters. They show the filter works as intended, not that retrieval stays this clean at scale.
+- **Strict discrimination favours v1 by an artifact.** v1 scores 26 of 27 and v2 24 of 27 on the strict metric, but v1's top-4 is filled with other drugs' chunks, which crowds out the same-drug racemate chunk the strict metric penalises. v2 retrieves that chunk and is penalised for it. This is not an advantage of v1.
 - **The search query is built, not templated.** The literature query combines the user's question, the resolved drug and isomer, and the target names and gene symbols stored in the graph for that drug. On the earlier 17-query set this raised v1 recall from 0.85 to 1.00 (both tramadol queries now find their chunk) and v1 strict discrimination from 13 to 15 of 17, and left v2 unchanged. The change matters for v1 and for larger corpora; in v2 the compound filter leaves almost nothing to rank.
-- **Racemate chunks are labelled, not dropped.** A chunk tagged RS passes the isomer filter because it is the right compound, and many sources only report the 50:50 mixture. Retrieved chunks carry `isomer_match` (`exact`, `racemate`, `unspecified`), the guardrail result flags them, and the report and UI label them as not isomer-specific. They do not fail the guardrail. Three queries (the two thalidomide queries and citalopram) return one in v2, which is why v2's strict score is 22 of 25. The racemate-labelled row is 25 of 25 for both versions, but it is close to structural: any RS chunk retrieved under an isomer filter is labelled, so the row reduces to "the target isomer's chunk was found and no other-isomer chunk came with it". The label is the author's RS tag passed through, not a judgement made by reading the text, and no LLM output is scored.
+- **Racemate chunks are labelled, not dropped.** A chunk tagged RS passes the isomer filter because it is the right compound, and many sources only report the 50:50 mixture. Retrieved chunks carry `isomer_match` (`exact`, `racemate`, `unspecified`), the guardrail result flags them, and the report and UI label them as not isomer-specific. They do not fail the guardrail. Three queries (the two thalidomide queries and citalopram) return one in v2, which is why v2's strict score is 24 of 27. The racemate-labelled row is 27 of 27 for both versions, but it is close to structural: any RS chunk retrieved under an isomer filter is labelled, so the row reduces to "the target isomer's chunk was found and no other-isomer chunk came with it". The label is the author's RS tag passed through, not a judgement made by reading the text, and no LLM output is scored.
 - **The guardrail result is computed.** `verification_guardrail_passed` is derived from the evidence (compound named in the query, compound and isomer present in the graph, evidence retrieved, every chunk matching the compound and isomer) and is recomputed by the reasoner from the dossier it receives. A query that names no known drug reports NOT VERIFIED.
-- **Affinity correctness is partly circular.** ChiralGraph-RAG reads affinities from the curated graph, which was entered from the same cited sources as the ground truth, so 25 of 25 shows the pipeline returns the stored value for the right isomer, not that the pharmacology was re-measured.
+- **Affinity correctness is partly circular.** ChiralGraph-RAG reads affinities from the curated graph, which was entered from the same cited sources as the ground truth, so 27 of 27 shows the pipeline returns the stored value for the right isomer, not that the pharmacology was re-measured.
 - **The hallucination definition is not target-aware.** It checks which isomer and compound own a value, not which target it was measured at. An (S)-amisulpride chunk about 5-HT7 is not the answer to a D2 question, but only the affinity-correct metric, which does check the target, catches that.
-- **Scope.** The corpus and graph are curated by the author. The benchmark measures retrieval isolation on a curated corpus. It does not show clinical safety. Twenty-five queries over twelve drugs give wide intervals, the two queries of a pair are not independent (and amisulpride's four share one source), and the ropivacaine and fluoxetine pairs are only about 1.4-fold and 1.2-fold apart.
+- **Scope.** The corpus and graph are curated by the author. The benchmark measures retrieval isolation on a curated corpus. It does not show clinical safety. Twenty-seven queries over thirteen drugs give wide intervals, the two queries of a pair are not independent (and amisulpride's four share one source), and the ropivacaine and fluoxetine pairs are only about 1.4-fold and 1.2-fold apart.
 
 ---
 
@@ -777,7 +777,7 @@ v1 filters retrieved literature by isomer only. v2 (`ThinkOnGraphRetriever(compo
 
 In this Major Technical Project, we designed, implemented, and systematically evaluated **ChiralGraph-RAG**, a 3D conformation and stereoisomer-aware Knowledge Graph Retrieval-Augmented Generation engine. By bridging the gap between 3D computational cheminformatics (RDKit ETKDG v3, MMFF94 force field strain), deterministic Knowledge Graph traversal (NetworkX/Neo4j), and Think-on-Graph (ICLR 2024) guarded retrieval, ChiralGraph-RAG addresses the **2D stereochemical blindspot** in which a retriever without isomer awareness can return the wrong isomer's evidence, as measured on a small curated benchmark.
 
-On a 25-query benchmark over twelve drugs and a curated corpus, the isomer guardrail removed other-isomer evidence in all queries (baseline: retrieved in 23 of 25) and the system returned the stored target-isomer affinity in all 25 (baseline: 18 of 25), while the isomer-only version still let other compounds' chunks into the evidence in every query; a compound filter, now the default, removed those chunks (0 of 25), on a corpus too small to show how that scales. Racemate chunks are returned but labelled as not isomer-specific, and the guardrail result is computed from the evidence rather than fixed. The system is packaged as an asynchronous FastAPI microservice with an interactive WebGL 3D visualization dashboard. This project is a research prototype; it has not been evaluated for clinical use.
+On a 27-query benchmark over thirteen drugs and a curated corpus, the isomer guardrail removed other-isomer evidence in all queries (baseline: retrieved in 25 of 27) and the system returned the stored target-isomer affinity in all 27 (baseline: 19 of 27), while the isomer-only version still let other compounds' chunks into the evidence in every query; a compound filter, now the default, removed those chunks (0 of 27), on a corpus too small to show how that scales. Racemate chunks are returned but labelled as not isomer-specific, and the guardrail result is computed from the evidence rather than fixed. The system is packaged as an asynchronous FastAPI microservice with an interactive WebGL 3D visualization dashboard. This project is a research prototype; it has not been evaluated for clinical use.
 
 ---
 

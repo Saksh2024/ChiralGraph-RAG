@@ -1,8 +1,8 @@
 {
-  "run_date": "2026-12-15",
+  "run_date": "2026-12-16",
   "command": "python -m src.evaluation.benchmark",
-  "total_benchmark_queries": 25,
-  "corpus_chunks": 29,
+  "total_benchmark_queries": 27,
+  "corpus_chunks": 31,
   "top_k": 4,
   "affinity_tolerance_rel": 0.05,
   "scope": "Measures retrieval isolation and affinity attribution on an author-curated corpus and knowledge graph. Not a measure of clinical safety. Baseline is a lexical Jaccard retriever, not a dense-embedding RAG. No LLM output is scored.",
@@ -20,77 +20,77 @@
     "naive_rag": {
       "stereoisomer_discrimination_rate": {
         "count": 1,
-        "pct": 4.0,
+        "pct": 3.7,
         "ci95_pct": [
           0.7,
-          19.5
+          18.3
         ]
       },
       "discrimination_rate_racemate_flagged": {
         "count": 1,
-        "pct": 4.0,
+        "pct": 3.7,
         "ci95_pct": [
           0.7,
-          19.5
+          18.3
         ]
       },
       "hallucination_rate": {
-        "count": 25,
+        "count": 27,
         "pct": 100.0,
         "ci95_pct": [
-          86.7,
+          87.5,
           100.0
         ]
       },
       "isomer_only_hallucination_rate": {
-        "count": 23,
-        "pct": 92.0,
+        "count": 25,
+        "pct": 92.6,
         "ci95_pct": [
-          75.0,
-          97.8
+          76.6,
+          97.9
         ]
       },
       "affinity_correct_rate": {
-        "count": 18,
-        "pct": 72.0,
+        "count": 19,
+        "pct": 70.4,
         "ci95_pct": [
-          52.4,
-          85.7
+          51.5,
+          84.1
         ]
       },
-      "mean_precision_at_k": 0.29,
-      "mean_recall": 0.98
+      "mean_precision_at_k": 0.287,
+      "mean_recall": 0.9815
     },
     "chiralgraph_rag": {
       "compound_resolution_rate": {
-        "count": 25,
+        "count": 27,
         "pct": 100.0,
         "ci95_pct": [
-          86.7,
+          87.5,
           100.0
         ]
       },
       "stereoisomer_discrimination_rate": {
-        "count": 24,
-        "pct": 96.0,
+        "count": 26,
+        "pct": 96.3,
         "ci95_pct": [
-          80.5,
+          81.7,
           99.3
         ]
       },
       "discrimination_rate_racemate_flagged": {
-        "count": 25,
+        "count": 27,
         "pct": 100.0,
         "ci95_pct": [
-          86.7,
+          87.5,
           100.0
         ]
       },
       "hallucination_rate": {
-        "count": 25,
+        "count": 27,
         "pct": 100.0,
         "ci95_pct": [
-          86.7,
+          87.5,
           100.0
         ]
       },
@@ -99,19 +99,19 @@
         "pct": 0.0,
         "ci95_pct": [
           0.0,
-          13.3
+          12.5
         ]
       },
       "affinity_correct_rate": {
-        "count": 25,
+        "count": 27,
         "pct": 100.0,
         "ci95_pct": [
-          86.7,
+          87.5,
           100.0
         ]
       },
-      "mean_precision_at_k": 0.29,
-      "mean_recall": 0.98,
+      "mean_precision_at_k": 0.287,
+      "mean_recall": 0.9815,
       "liability_attribution_correct": {
         "count": 2,
         "evaluated": 2
@@ -119,26 +119,26 @@
     },
     "chiralgraph_rag_compound_filter": {
       "compound_resolution_rate": {
-        "count": 25,
+        "count": 27,
         "pct": 100.0,
         "ci95_pct": [
-          86.7,
+          87.5,
           100.0
         ]
       },
       "stereoisomer_discrimination_rate": {
-        "count": 22,
-        "pct": 88.0,
+        "count": 24,
+        "pct": 88.9,
         "ci95_pct": [
-          70.0,
-          95.8
+          71.9,
+          96.1
         ]
       },
       "discrimination_rate_racemate_flagged": {
-        "count": 25,
+        "count": 27,
         "pct": 100.0,
         "ci95_pct": [
-          86.7,
+          87.5,
           100.0
         ]
       },
@@ -147,7 +147,7 @@
         "pct": 0.0,
         "ci95_pct": [
           0.0,
-          13.3
+          12.5
         ]
       },
       "isomer_only_hallucination_rate": {
@@ -155,18 +155,18 @@
         "pct": 0.0,
         "ci95_pct": [
           0.0,
-          13.3
+          12.5
         ]
       },
       "affinity_correct_rate": {
-        "count": 25,
+        "count": 27,
         "pct": 100.0,
         "ci95_pct": [
-          86.7,
+          87.5,
           100.0
         ]
       },
-      "mean_precision_at_k": 0.9467,
+      "mean_precision_at_k": 0.9506,
       "mean_recall": 1.0,
       "liability_attribution_correct": {
         "count": 2,
@@ -174,16 +174,16 @@
       }
     },
     "delta_improvements": {
-      "discrimination_accuracy_gain": "+92.0 pp",
+      "discrimination_accuracy_gain": "+92.6 pp",
       "hallucination_change": "+0.0 pp",
-      "isomer_only_hallucination_change": "-92.0 pp",
-      "affinity_correct_gain": "+28.0 pp"
+      "isomer_only_hallucination_change": "-92.6 pp",
+      "affinity_correct_gain": "+29.6 pp"
     },
     "delta_improvements_compound_filter": {
-      "discrimination_accuracy_gain": "+84.0 pp",
+      "discrimination_accuracy_gain": "+85.2 pp",
       "hallucination_change": "-100.0 pp",
-      "isomer_only_hallucination_change": "-92.0 pp",
-      "affinity_correct_gain": "+28.0 pp"
+      "isomer_only_hallucination_change": "-92.6 pp",
+      "affinity_correct_gain": "+29.6 pp"
     }
   },
   "detailed_case_results": [
@@ -728,7 +728,7 @@
         "wrong_isomer": 0.0,
         "unresolved": 0.0,
         "wrong_compound": 3.0,
-        "mixed_mention": 1.0,
+        "mixed_mention": 0.0,
         "precision_at_k": 0.25,
         "recall": 1.0,
         "discriminated": 1.0,
@@ -1336,6 +1336,98 @@
       "ground_truth_affinity": "Ki = 1900 nM",
       "chiralgraph_reported_affinity": "Ki = 1900 nM",
       "naive_reported_affinity": "1900 nM"
+    },
+    {
+      "query_id": "BENCH_26",
+      "compound": "Ibuprofen",
+      "target_chirality": "R",
+      "naive_rag_discriminated": false,
+      "naive_rag_discriminated_if_flagged": false,
+      "naive_rag_hallucinated": true,
+      "naive_rag_isomer_hallucinated": true,
+      "naive_rag_affinity_correct": true,
+      "naive_rag_retrieval": {
+        "retrieved": 4.0,
+        "on_target": 1.0,
+        "wrong_isomer": 1.0,
+        "unresolved": 0.0,
+        "wrong_compound": 2.0,
+        "mixed_mention": 0.0,
+        "precision_at_k": 0.25,
+        "recall": 1.0,
+        "discriminated": 0.0,
+        "unresolved_unflagged": 0.0,
+        "discriminated_if_flagged": 0.0
+      },
+      "chiralgraph_compound_resolved": true,
+      "chiralgraph_rag_discriminated": true,
+      "chiralgraph_rag_discriminated_if_flagged": true,
+      "chiralgraph_rag_hallucinated": true,
+      "chiralgraph_rag_isomer_hallucinated": false,
+      "chiralgraph_affinity_matched": true,
+      "chiralgraph_liability_correct": null,
+      "chiralgraph_rag_retrieval": {
+        "retrieved": 4.0,
+        "on_target": 1.0,
+        "wrong_isomer": 0.0,
+        "unresolved": 0.0,
+        "wrong_compound": 3.0,
+        "mixed_mention": 0.0,
+        "precision_at_k": 0.25,
+        "recall": 1.0,
+        "discriminated": 1.0,
+        "unresolved_unflagged": 0.0,
+        "discriminated_if_flagged": 1.0
+      },
+      "ground_truth_affinity": "IC50 = 34900 nM",
+      "chiralgraph_reported_affinity": "IC50 = 34900 nM",
+      "naive_reported_affinity": "34900 nM"
+    },
+    {
+      "query_id": "BENCH_27",
+      "compound": "Ibuprofen",
+      "target_chirality": "S",
+      "naive_rag_discriminated": false,
+      "naive_rag_discriminated_if_flagged": false,
+      "naive_rag_hallucinated": true,
+      "naive_rag_isomer_hallucinated": true,
+      "naive_rag_affinity_correct": false,
+      "naive_rag_retrieval": {
+        "retrieved": 4.0,
+        "on_target": 1.0,
+        "wrong_isomer": 1.0,
+        "unresolved": 0.0,
+        "wrong_compound": 2.0,
+        "mixed_mention": 0.0,
+        "precision_at_k": 0.25,
+        "recall": 1.0,
+        "discriminated": 0.0,
+        "unresolved_unflagged": 0.0,
+        "discriminated_if_flagged": 0.0
+      },
+      "chiralgraph_compound_resolved": true,
+      "chiralgraph_rag_discriminated": true,
+      "chiralgraph_rag_discriminated_if_flagged": true,
+      "chiralgraph_rag_hallucinated": true,
+      "chiralgraph_rag_isomer_hallucinated": false,
+      "chiralgraph_affinity_matched": true,
+      "chiralgraph_liability_correct": null,
+      "chiralgraph_rag_retrieval": {
+        "retrieved": 4.0,
+        "on_target": 1.0,
+        "wrong_isomer": 0.0,
+        "unresolved": 0.0,
+        "wrong_compound": 3.0,
+        "mixed_mention": 2.0,
+        "precision_at_k": 0.25,
+        "recall": 1.0,
+        "discriminated": 1.0,
+        "unresolved_unflagged": 0.0,
+        "discriminated_if_flagged": 1.0
+      },
+      "ground_truth_affinity": "IC50 = 2100 nM",
+      "chiralgraph_reported_affinity": "IC50 = 2100 nM",
+      "naive_reported_affinity": "34900 nM"
     }
   ],
   "detailed_case_results_compound_filter": [
@@ -2488,6 +2580,98 @@
       "ground_truth_affinity": "Ki = 1900 nM",
       "chiralgraph_reported_affinity": "Ki = 1900 nM",
       "naive_reported_affinity": "1900 nM"
+    },
+    {
+      "query_id": "BENCH_26",
+      "compound": "Ibuprofen",
+      "target_chirality": "R",
+      "naive_rag_discriminated": false,
+      "naive_rag_discriminated_if_flagged": false,
+      "naive_rag_hallucinated": true,
+      "naive_rag_isomer_hallucinated": true,
+      "naive_rag_affinity_correct": true,
+      "naive_rag_retrieval": {
+        "retrieved": 4.0,
+        "on_target": 1.0,
+        "wrong_isomer": 1.0,
+        "unresolved": 0.0,
+        "wrong_compound": 2.0,
+        "mixed_mention": 0.0,
+        "precision_at_k": 0.25,
+        "recall": 1.0,
+        "discriminated": 0.0,
+        "unresolved_unflagged": 0.0,
+        "discriminated_if_flagged": 0.0
+      },
+      "chiralgraph_compound_resolved": true,
+      "chiralgraph_rag_discriminated": true,
+      "chiralgraph_rag_discriminated_if_flagged": true,
+      "chiralgraph_rag_hallucinated": false,
+      "chiralgraph_rag_isomer_hallucinated": false,
+      "chiralgraph_affinity_matched": true,
+      "chiralgraph_liability_correct": null,
+      "chiralgraph_rag_retrieval": {
+        "retrieved": 1.0,
+        "on_target": 1.0,
+        "wrong_isomer": 0.0,
+        "unresolved": 0.0,
+        "wrong_compound": 0.0,
+        "mixed_mention": 0.0,
+        "precision_at_k": 1.0,
+        "recall": 1.0,
+        "discriminated": 1.0,
+        "unresolved_unflagged": 0.0,
+        "discriminated_if_flagged": 1.0
+      },
+      "ground_truth_affinity": "IC50 = 34900 nM",
+      "chiralgraph_reported_affinity": "IC50 = 34900 nM",
+      "naive_reported_affinity": "34900 nM"
+    },
+    {
+      "query_id": "BENCH_27",
+      "compound": "Ibuprofen",
+      "target_chirality": "S",
+      "naive_rag_discriminated": false,
+      "naive_rag_discriminated_if_flagged": false,
+      "naive_rag_hallucinated": true,
+      "naive_rag_isomer_hallucinated": true,
+      "naive_rag_affinity_correct": false,
+      "naive_rag_retrieval": {
+        "retrieved": 4.0,
+        "on_target": 1.0,
+        "wrong_isomer": 1.0,
+        "unresolved": 0.0,
+        "wrong_compound": 2.0,
+        "mixed_mention": 0.0,
+        "precision_at_k": 0.25,
+        "recall": 1.0,
+        "discriminated": 0.0,
+        "unresolved_unflagged": 0.0,
+        "discriminated_if_flagged": 0.0
+      },
+      "chiralgraph_compound_resolved": true,
+      "chiralgraph_rag_discriminated": true,
+      "chiralgraph_rag_discriminated_if_flagged": true,
+      "chiralgraph_rag_hallucinated": false,
+      "chiralgraph_rag_isomer_hallucinated": false,
+      "chiralgraph_affinity_matched": true,
+      "chiralgraph_liability_correct": null,
+      "chiralgraph_rag_retrieval": {
+        "retrieved": 1.0,
+        "on_target": 1.0,
+        "wrong_isomer": 0.0,
+        "unresolved": 0.0,
+        "wrong_compound": 0.0,
+        "mixed_mention": 0.0,
+        "precision_at_k": 1.0,
+        "recall": 1.0,
+        "discriminated": 1.0,
+        "unresolved_unflagged": 0.0,
+        "discriminated_if_flagged": 1.0
+      },
+      "ground_truth_affinity": "IC50 = 2100 nM",
+      "chiralgraph_reported_affinity": "IC50 = 2100 nM",
+      "naive_reported_affinity": "34900 nM"
     }
   ]
 }

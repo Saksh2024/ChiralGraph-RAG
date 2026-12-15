@@ -627,4 +627,27 @@ def seed_stereochemical_knowledge_graph(store: InMemoryGraphStore):
         }],
     )
 
+    # =========================================================================
+    # 13. IBUPROFEN  (Neupert et al., Br J Pharmacol 1997, PMID 9351505: human whole blood, platelet
+    #     PGHS-1 (COX-1) IC50; S 2.1 uM, R 34.9 with no unit printed in the abstract, uM inferred)
+    # =========================================================================
+    add_enantiomer_pair(
+        store, "IBUPROFEN", "Ibuprofen", "15687-27-1",
+        "Pain, fever and inflammation (NSAID)",
+        "Propionic-acid NSAID marketed as a racemate; the (S)-enantiomer (dexibuprofen) carries the cyclooxygenase inhibition. "
+        "The (R)-enantiomer is partly converted to (S) in vivo.",
+        isomers={
+            "R": {"name": "(R)-Ibuprofen", "smiles": "CC(C)Cc1ccc(cc1)[C@@H](C)C(=O)O",
+                  "role": "Weak COX-1 inhibitor (IC50 34.9 uM)"},
+            "S": {"name": "Dexibuprofen ((S)-Ibuprofen)", "smiles": "CC(C)Cc1ccc(cc1)[C@H](C)C(=O)O",
+                  "role": "Active COX-1 inhibitor (IC50 2.1 uM)"},
+        },
+        target={"id": "PTGS1", "name": "Prostaglandin G/H synthase 1 (COX-1, PGHS-1)", "gene": "PTGS1",
+                "uniprot": "P23219", "class": "Enzyme (Cyclooxygenase)"},
+        bindings={
+            "R": {"type": "IC50", "value": 34900.0, "pmid": "9351505", "primary": False},
+            "S": {"type": "IC50", "value": 2100.0, "pmid": "9351505", "primary": True},
+        },
+    )
+
     return store

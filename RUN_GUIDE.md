@@ -236,7 +236,7 @@ docker compose --profile full up --build
 Open **[http://localhost:8000](http://localhost:8000)** in your browser. The dashboard contains four specialized workspaces:
 
 ### 1️⃣ Think-on-Graph RAG Studio (Main Tab)
-* **Benchmark Presets:** Click one of the preset chips at the top (one per benchmark drug: thalidomide, citalopram, ketamine, ofloxacin, cetirizine, methadone, baclofen, tramadol, ropivacaine, fluoxetine, bupivacaine, amisulpride) to load a known stereochemical case. The chips, questions and SMILES come from `/api/v1/presets`.
+* **Benchmark Presets:** Click one of the preset chips at the top (one per benchmark drug: thalidomide, citalopram, ketamine, ofloxacin, cetirizine, methadone, baclofen, tramadol, ropivacaine, fluoxetine, bupivacaine, amisulpride, ibuprofen) to load a known stereochemical case. The chips, questions and SMILES come from `/api/v1/presets`.
 * **Synthesize SAR Dossier:** Click **Synthesize SAR Dossier** to trigger the 4-step hybrid pipeline:
   1. *RDKit CIP Stereocenter Verification*
   2. *Deterministic Knowledge Graph Path Traversal*
@@ -269,12 +269,12 @@ Open **[http://localhost:8000](http://localhost:8000)** in your browser. The das
 * **Drug Selector:** Select any of the benchmark molecules from the dropdown to instantly filter and highlight subgraph connectivity and eudismic roles.
 
 ### 4️⃣ Quantitative Benchmark Suite
-* **Comparative Evaluation:** Click **"Run Live Evaluation"** to score Naive (unfiltered lexical) retrieval and ChiralGraph-RAG v1 and v2 on 25 benchmark queries over 12 drugs. The page shows the scope note, a three-way comparison table and a per-query table. Expected results (2026-12-15):
-  * **Isomer discrimination, strict:** 24/25 (v1), 22/25 (v2) vs. 1/25 (Naive). v1 scores higher by an artifact: its top-4 is filled with other drugs' chunks, which crowds out the racemate chunk the strict metric penalises.
-  * **Isomer discrimination, racemate chunks labelled:** 25/25 (v1 and v2) vs. 1/25 (Naive)
-  * **Isomer-conflation hallucination:** 0/25 (v1 and v2) vs. 23/25 (Naive)
-  * **Any-source hallucination (also counts values from other compounds):** 25/25 (v1), 0/25 (v2) vs. 25/25 (Naive)
-  * **Target-isomer affinity correct (within 5%):** 25/25 (v1 and v2) vs. 18/25 (Naive)
+* **Comparative Evaluation:** Click **"Run Live Evaluation"** to score Naive (unfiltered lexical) retrieval and ChiralGraph-RAG v1 and v2 on 27 benchmark queries over 13 drugs. The page shows the scope note, a three-way comparison table and a per-query table. Expected results (2026-12-16):
+  * **Isomer discrimination, strict:** 26/27 (v1), 24/27 (v2) vs. 1/27 (Naive). v1 scores higher by an artifact: its top-4 is filled with other drugs' chunks, which crowds out the racemate chunk the strict metric penalises.
+  * **Isomer discrimination, racemate chunks labelled:** 27/27 (v1 and v2) vs. 1/27 (Naive)
+  * **Isomer-conflation hallucination:** 0/27 (v1 and v2) vs. 25/27 (Naive)
+  * **Any-source hallucination (also counts values from other compounds):** 27/27 (v1), 0/27 (v2) vs. 27/27 (Naive)
+  * **Target-isomer affinity correct (within 5%):** 27/27 (v1 and v2) vs. 19/27 (Naive)
   * The benchmark measures retrieval isolation on a curated corpus, not clinical safety.
 
 ---

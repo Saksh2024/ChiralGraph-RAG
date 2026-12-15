@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - ibuprofen added after a wider literature search
+
+### Added
+- Ibuprofen (Neupert 1997, PMID 9351505): human whole blood, platelet PGHS-1 (COX-1) IC50 2.1 uM for (S) and 34.9 for (R), from one assay. The abstract prints no unit for the (R) value; uM is inferred and the citation in `VERIFIED_SOURCES` says so. PGHS-2 is not scored because (R) showed no inhibition up to 250 uM, which is not a number. New graph pair at PTGS1, two corpus chunks, two queries. The benchmark is now 27 queries over 13 drugs and 31 chunks; one new test (`test_ibuprofen_pair_is_stored_and_retrieved_by_isomer`) brings the suite to 53 tests, all passing.
+- Result file re-run on 2026-12-16 (v2: strict 24/27, racemate-labelled 27/27, any-source hallucination 0/27; naive: isomer conflation 25/27).
+
+### Changed
+- `KNOWLEDGEBASE.md` ibuprofen row replaced with the sourced values. The earlier row said (R)-ibuprofen is inactive at COX-1/COX-2 in vitro; the paper shows weak COX-1 inhibition and no COX-2 inhibition up to 250 uM. The enzyme name for the in vivo inversion was dropped because nothing fetched names it.
+
+### Looked at and dropped
+- Second literature sweep: nicotine (no numbers in the abstract), nebivolol (four stereocentres, so one R/S label does not apply), epibatidine ((+) and (-) only, no R/S assignment), flurbiprofen (functional PGE2 release in rat spinal slices, indirect), and verapamil, pindolol and disopyramide (Ott 1993, PMID 8415403: IC50 at an opossum kidney organic cation transporter, target gene unresolved, not added). No abstract hits for sulpiride, venlafaxine, methylphenidate, timolol, albuterol, amlodipine, formoterol, MDMA, amphetamine, mexiletine, hydroxychloroquine or zopiclone.
+
 ## [Unreleased] - dynamic query, labelled racemates, three more drugs
 
 ### Changed

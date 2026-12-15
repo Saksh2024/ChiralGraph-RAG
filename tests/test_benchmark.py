@@ -348,3 +348,18 @@ def test_shared_serotonin_transporter_node_is_reused_not_duplicated():
     store = InMemoryGraphStore()
     seed_stereochemical_knowledge_graph(store)
     assert [t.id for t in store.targets.values() if t.gene_symbol == "SLC6A4"] == ["TARGET_SERT"]
+
+
+def test_ibuprofen_pair_is_stored_and_retrieved_by_isomer():
+    store = InMemoryGraphStore()
+    seed_stereochemical_knowledge_graph(store)
+    prof = store.find_chiral_disparity("Ibuprofen")["isomeric_profiles"]
+    val = {(p["isomer"]["chirality"].value, b["target"]["gene_symbol"]): b["affinity"]["affinity_value"]
+           for p in prof for b in p["target_bindings"]}
+    assert val == {("R", "PTGS1"): 34900.0, ("S", "PTGS1"): 2100.0}     # IC50 in nM, from one paper (PMID 9351505)
+
+    r = ThinkOnGraphRetriever()
+    assert r._extract_query_metadata("How potent is dexibuprofen at COX-1?") == ("Ibuprofen", "S")
+    dossier = r.retrieve("How potently does (R)-ibuprofen inhibit cyclooxygenase-1 (COX-1, PGHS-1)?", chirality="R")
+    ids = {c.chunk.chunk_id for c in dossier.literature_evidence}
+    assert ids == {"LIT_IBU_002"}                                         # the R chunk only, no S chunk, no other drug

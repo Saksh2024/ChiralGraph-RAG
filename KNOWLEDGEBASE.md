@@ -79,10 +79,10 @@ $$R + L \rightleftharpoons RL$$
 | **Fluoxetine** | $K_d = 5.2\text{ nM}$ at human SERT | $K_d = 4.4\text{ nM}$ (Hess 2011) | Reported as equipotent, so this pair shows that enantiomers do not always differ. |
 | **Bupivacaine** | Dextrobupivacaine: $K_d = 4.1\ \mu\text{M}$ at hKv1.5 | Levobupivacaine: $K_d = 27.3\ \mu\text{M}$ (Franqueza 1997) | $(R)$ is the stronger blocker of hKv1.5 (about 7-fold); whole-cell voltage clamp. |
 | **Amisulpride** | Aramisulpride: 5-HT7 $K_i = 47\text{ nM}$; D2 $140\text{ nM}$ | Esamisulpride: D2 $K_i = 4.0\text{ nM}$; 5-HT7 $1900\text{ nM}$ (Hopkins 2021) | The stronger isomer flips between the two targets. |
+| **Ibuprofen** | $\text{IC}_{50} = 34.9$ at platelet COX-1 (PGHS-1) in human whole blood (unit not printed in the abstract; $\mu\text{M}$ inferred); no inhibition of COX-2 up to $250\ \mu\text{M}$ | $\text{IC}_{50} = 2.1\ \mu\text{M}$ at COX-1 and $1.6\ \mu\text{M}$ at COX-2 (Neupert 1997) | $(S)$ is the active cyclooxygenase inhibitor (about 17-fold more potent at COX-1). The same abstract reports chiral inversion of $(R)$ to $(S)$ and that the $(R)$-CoA thioester inhibits PGE2 production, so $(R)$ may still contribute in vivo. |
 | **Verapamil** | Much weaker calcium channel blocker (textbook figure about 1/10 to 1/20) | Potent L-type calcium channel blocker | $(S)$-enantiomer exerts strong negative inotropy and dromotropy. |
-| **Ibuprofen** | Inactive at COX-1/COX-2 enzymes *in vitro* | Active anti-inflammatory agent inhibiting COX-1/COX-2 | Body expresses chiral invertase (2-arylpropionyl-CoA epimerase) that enzymatically converts $(R)$-ibuprofen into active $(S)$-ibuprofen *in vivo*. |
 
-*The first twelve rows are sourced as cited and match the benchmark. The Verapamil and Ibuprofen rows are textbook summaries that were not re-checked against primary sources. A claim that $(R)$-verapamil is cleared faster on first pass was removed from the Verapamil row: the one source checked (a rat study, Hanada 2008) found stereoselectivity that differs between intestine and liver, and nothing fetched supports it for humans.*
+*The first thirteen rows are sourced as cited and match the benchmark. The Verapamil row is a textbook summary that was not re-checked against primary sources. A claim that $(R)$-verapamil is cleared faster on first pass was removed from the Verapamil row: the one source checked (a rat study, Hanada 2008) found stereoselectivity that differs between intestine and liver, and nothing fetched supports it for humans.*
 
 ### 2.3 Off-Target Liabilities
 

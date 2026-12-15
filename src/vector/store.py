@@ -218,6 +218,13 @@ def get_default_literature_corpus() -> List[LiteratureChunk]:
         chunk("LIT_AMI_004", "Amisulpride", "S", "HTR7", "33961287",
               "Discovery of nonracemic amisulpride: esamisulpride at the 5-HT7 receptor",
               "Esamisulpride, the (S)-enantiomer of amisulpride, binds the serotonin 5-HT7 receptor with Ki = 1900 nM, weaker than aramisulpride at the same receptor."),
+        # Ibuprofen: Neupert et al. 1997 (human whole blood, platelet PGHS-1 / COX-1; the R value has no unit in the abstract)
+        chunk("LIT_IBU_001", "Ibuprofen", "S", "PTGS1", "9351505",
+              "Effects of ibuprofen enantiomers and its coenzyme A thioesters on human prostaglandin endoperoxide synthases: S-ibuprofen",
+              "S-ibuprofen (dexibuprofen) inhibits human platelet prostaglandin endoperoxide synthase-1 (PGHS-1, COX-1) in whole blood with IC50 = 2.1 uM, and PGHS-2 with IC50 = 1.6 uM. S-ibuprofen is the active entity in the racemate with respect to cyclo-oxygenase activity."),
+        chunk("LIT_IBU_002", "Ibuprofen", "R", "PTGS1", "9351505",
+              "Effects of ibuprofen enantiomers and its coenzyme A thioesters on human prostaglandin endoperoxide synthases: R-ibuprofen",
+              "R-ibuprofen inhibits human platelet prostaglandin endoperoxide synthase-1 (PGHS-1, COX-1) in whole blood with IC50 = 34.9 uM, less potently than S-ibuprofen, and shows no inhibition of PGHS-2 up to 250 uM."),
     ]
 
 
