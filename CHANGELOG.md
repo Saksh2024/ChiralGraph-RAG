@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - UI click-through fixes
+
+### Fixed
+- The knowledge-graph tab showed a hardcoded "Eudismic Ratio: 10.0:1" for every drug (the badge was static HTML that `app.js` never updated; the true values range from 1.2:1 to 825:1). It is now computed from the graph data on the page: for each target measured on both enantiomers, the larger value over the smaller one, with the stronger isomer named, and amisulpride shows both targets. Targets with mixed affinity types or units are skipped, and a drug with one isomer value (citalopram) shows "not available".
+
+### Changed
+- Benchmark tab: the comparison table has the wrong-target and target-aware rows, and the per-query "v2 Evidence" column marks the five queries that received a wrong-target value ("Other target") instead of "Clean".
+
+### Checked by hand (headless Edge, Playwright)
+- 13 preset chips, the ibuprofen chip loads its query and SMILES, the query runs (guardrail passed, 6/6 checks, R 34900 nM and S 2100 nM), the isomer toggle, the 3D tab for ibuprofen (it follows the toggle), the knowledge-graph tab for all 13 drugs, and the benchmark tab (27 rows, numbers equal to `docs/benchmark_results.json`). No page errors. Known harmless console noise: `/favicon.ico` returns 404 (the app has no favicon) and the 3D canvas logs WebGL zero-size warnings while its tab is hidden.
+
+## [Unreleased] - target-aware hallucination metric
+
+### Added
+- `target_mismatch_rate` and `target_aware_hallucination_rate` in the benchmark, next to the existing hallucination rows (unchanged). A value for the right compound and the right isomer that was measured at a different target than the one asked about is now counted (`AffinityClaim.owner_target`, `wrong_target_claims`, `is_target_mismatched`, `is_target_aware_hallucinated` in `metrics.py`). A claim with no recorded gene is never counted; racemate chunks are not counted either.
+- Result on the 27-query set: v2 5/27 (the four amisulpride queries, where a D2 question also receives the 5-HT7 value and the reverse, plus the citalopram serotonin-transporter query, which also receives escitalopram's hERG IC50); v1 4/27 (amisulpride only; v1's top-4 is full of other drugs' chunks, so it does not retrieve the citalopram hERG chunk); naive 4/27. Each flagged case was checked by hand. v2 scoring worse than v1 here is the same crowding artifact as the strict discrimination row.
+- Three tests (the wrong-target case the old definition cannot see, unknown target not counted and case-insensitive genes, and the metric on a real two-drug benchmark run). The suite is 56 tests.
+
+## [Unreleased] - ibuprofen added after a wider literature search
+
+### Added
+- Ibuprofen (Neupert 1997, PMID 9351505): human whole blood, platelet PGHS-1 (COX-1) IC50 2.1 uM for (S) and 34.9 for (R), from one assay. The abstract prints no unit for the (R) value; uM is inferred and the citation in `VERIFIED_SOURCES` says so. PGHS-2 is not scored because (R) showed no inhibition up to 250 uM, which is not a number. New graph pair at PTGS1, two corpus chunks, two queries. The benchmark is now 27 queries over 13 drugs and 31 chunks; one new test (`test_ibuprofen_pair_is_stored_and_retrieved_by_isomer`) brings the suite to 53 tests, all passing.
+- Result file re-run on 2026-12-16 (v2: strict 24/27, racemate-labelled 27/27, any-source hallucination 0/27; naive: isomer conflation 25/27).
+
+### Changed
+- `KNOWLEDGEBASE.md` ibuprofen row replaced with the sourced values. The earlier row said (R)-ibuprofen is inactive at COX-1/COX-2 in vitro; the paper shows weak COX-1 inhibition and no COX-2 inhibition up to 250 uM. The enzyme name for the in vivo inversion was dropped because nothing fetched names it.
+
+### Looked at and dropped
+- Second literature sweep: nicotine (no numbers in the abstract), nebivolol (four stereocentres, so one R/S label does not apply), epibatidine ((+) and (-) only, no R/S assignment), flurbiprofen (functional PGE2 release in rat spinal slices, indirect), and verapamil, pindolol and disopyramide (Ott 1993, PMID 8415403: IC50 at an opossum kidney organic cation transporter, target gene unresolved, not added). No abstract hits for sulpiride, venlafaxine, methylphenidate, timolol, albuterol, amlodipine, formoterol, MDMA, amphetamine, mexiletine, hydroxychloroquine or zopiclone.
+
 ## [Unreleased] - dynamic query, labelled racemates, three more drugs
 
 ### Changed

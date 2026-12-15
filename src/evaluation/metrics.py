@@ -10,6 +10,12 @@ HALLUCINATION: a system hallucinates on a query when the evidence it would hand
 to a generator, attributed to the target isomer, contains a binding-affinity
 value that belongs to a different isomer or a different compound.
 
+TARGET-AWARE variant (reported next to, not instead of, the one above): the same
+test, plus a value that belongs to the right compound and the right isomer but was
+measured at a different target than the one the question asks about (for example an
+(S)-amisulpride 5-HT7 value handed over as the answer to a D2 question). A claim whose
+target is unknown (no gene recorded) is never counted as a mismatch.
+
 This is an evidence-level proxy. No LLM output is scored. Ownership of a value
 comes from the curated chirality and compound tags on the literature chunks (or
 from the isomer label on a graph row).
@@ -40,6 +46,7 @@ class AffinityClaim(BaseModel):
     owner_chirality: Optional[str]  # isomer the value truly belongs to, per tag/label
     owner_compound: str
     source: str                    # e.g. "chunk:LIT_CIT_001" or "report:row"
+    owner_target: Optional[str] = None  # gene symbol the value was measured at, if known
 
 
 def to_nm(value: float, unit: str) -> float:
@@ -87,6 +94,7 @@ def chunk_claims(chunk: LiteratureChunk) -> List[AffinityClaim]:
             owner_chirality=chunk.target_chirality,
             owner_compound=chunk.compound_name,
             source=f"chunk:{chunk.chunk_id}",
+            owner_target=chunk.target_gene,
         )
         for kind, v in extract_affinities(chunk.text)
     ]
@@ -115,6 +123,27 @@ def is_isomer_hallucinated(claims: Sequence[AffinityClaim], compound: str, targe
 def is_hallucinated(claims: Sequence[AffinityClaim], compound: str, target: str) -> bool:
     """See the module docstring for the one-sentence definition."""
     return len(misattributed(claims, compound, target)) > 0
+
+
+def wrong_target_claims(claims: Sequence[AffinityClaim], compound: str, isomer: str, gene: str) -> List[AffinityClaim]:
+    """Right compound, right isomer, but measured at a different target than the one asked about."""
+    return [
+        c for c in claims
+        if c.owner_compound.lower() == compound.lower()
+        and c.owner_chirality == isomer
+        and c.owner_target is not None
+        and c.owner_target.lower() != gene.lower()
+    ]
+
+
+def is_target_mismatched(claims: Sequence[AffinityClaim], compound: str, isomer: str, gene: str) -> bool:
+    """Only the new failure mode: a correctly attributed value that answers a different target's question."""
+    return len(wrong_target_claims(claims, compound, isomer, gene)) > 0
+
+
+def is_target_aware_hallucinated(claims: Sequence[AffinityClaim], compound: str, isomer: str, gene: str) -> bool:
+    """The module-level definition plus the wrong-target case."""
+    return is_hallucinated(claims, compound, isomer) or is_target_mismatched(claims, compound, isomer, gene)
 
 
 def score_retrieval(

@@ -62,6 +62,11 @@ VERIFIED_SOURCES: Dict[str, str] = {
     "33961287": "Hopkins SC et al. Discovery of Nonracemic Amisulpride to Maximize Benefit/Risk of 5-HT7 and D2 Receptor "
                 "Antagonism for the Treatment of Mood Disorders. Clin Pharmacol Ther 2021;110:808-815. Ki: 5-HT7 "
                 "aramisulpride (R) 47 nM, esamisulpride (S) 1,900 nM; D2 esamisulpride (S) 4.0 nM, aramisulpride (R) 140 nM.",
+    "9351505": "Neupert W, Brugger R, Euchenhofer C, Brune K, Geisslinger G. Effects of ibuprofen enantiomers and its "
+               "coenzyme A thioesters on human prostaglandin endoperoxide synthases. Br J Pharmacol 1997;122:487-492. "
+               "Human whole blood, platelet PGHS-1 (COX-1) thromboxane B2 assay: IC50 S-ibuprofen 2.1 uM, R-ibuprofen "
+               "34.9 (the abstract prints no unit for the R value; uM is inferred from the S value and the other values "
+               "in the same sentence). PGHS-2: S 1.6 uM, R no inhibition up to 250 uM (not numeric, so only PGHS-1 is scored).",
     "43176854": "Wang J et al. Inhibitory effects of ropivacaine hydrochloride and its dextroisomer on human Nav1.5 "
                 "and Cav1.2 cardiac ion channels. Molecules 2026;31(23):4422. CHO cells, whole-cell patch clamp: "
                 "S IC50 4.59 uM, R IC50 6.39 uM.",
@@ -172,4 +177,9 @@ def get_benchmark_queries() -> List[BenchmarkQuery]:
                 "How tightly does (R)-amisulpride, aramisulpride, bind the serotonin 5-HT7 receptor?",
                 "How tightly does (S)-amisulpride, esamisulpride, bind the serotonin 5-HT7 receptor compared with (R)-amisulpride?",
                 "5-HT7: aramisulpride (R) Ki 47 nM, esamisulpride (S) Ki 1,900 nM.")
+    # Ibuprofen: human whole blood, COX-1 (PGHS-1) only; the R value has no unit in the abstract (uM inferred)
+    qs += _pair(26, "Ibuprofen", "PTGS1", "IC50", "9351505", 34900.0, 2100.0,
+                "How potently does (R)-ibuprofen inhibit cyclooxygenase-1 (COX-1, PGHS-1)?",
+                "How potently does (S)-ibuprofen, dexibuprofen, inhibit cyclooxygenase-1 (COX-1, PGHS-1) compared with (R)-ibuprofen?",
+                "Human whole blood, platelet PGHS-1: S IC50 2.1 uM, R IC50 34.9 (unit inferred as uM), about 17-fold.")
     return qs
