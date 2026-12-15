@@ -363,3 +363,46 @@ def test_ibuprofen_pair_is_stored_and_retrieved_by_isomer():
     dossier = r.retrieve("How potently does (R)-ibuprofen inhibit cyclooxygenase-1 (COX-1, PGHS-1)?", chirality="R")
     ids = {c.chunk.chunk_id for c in dossier.literature_evidence}
     assert ids == {"LIT_IBU_002"}                                         # the R chunk only, no S chunk, no other drug
+
+
+# ── 7. Target-aware hallucination ───────────────────────────────────────────
+
+def test_target_mismatch_catches_a_right_drug_right_isomer_value_at_the_wrong_target():
+    from src.evaluation.metrics import chunk_claims, is_target_aware_hallucinated, is_target_mismatched
+    by_id = {c.chunk_id: c for c in get_default_literature_corpus()}
+    d2_r, ht7_r, d2_s = by_id["LIT_AMI_001"], by_id["LIT_AMI_003"], by_id["LIT_AMI_002"]
+
+    ok = chunk_claims(d2_r)
+    assert not is_target_mismatched(ok, "Amisulpride", "R", "DRD2")
+
+    both = chunk_claims(d2_r) + chunk_claims(ht7_r)                       # D2 question, 5-HT7 value also present
+    assert not is_hallucinated(both, "Amisulpride", "R")                  # the original definition cannot see it
+    assert is_target_mismatched(both, "Amisulpride", "R", "DRD2")
+    assert is_target_aware_hallucinated(both, "Amisulpride", "R", "DRD2")
+
+    # another isomer's value at the right target is the OLD failure, not a target mismatch
+    other = chunk_claims(d2_s)
+    assert not is_target_mismatched(other, "Amisulpride", "R", "DRD2")
+    assert is_target_aware_hallucinated(other, "Amisulpride", "R", "DRD2")
+
+
+def test_claim_with_no_recorded_target_is_not_a_mismatch():
+    from src.evaluation.metrics import is_target_mismatched
+    claim = AffinityClaim(kind="Ki", value_nm=5.0, owner_chirality="R", owner_compound="Methadone",
+                          source="chunk:x", owner_target=None)
+    assert not is_target_mismatched([claim], "Methadone", "R", "OPRM1")
+    assert is_target_mismatched([claim.model_copy(update={"owner_target": "KCNH2"})], "Methadone", "R", "OPRM1")
+    # gene symbols compare case-insensitively
+    assert not is_target_mismatched([claim.model_copy(update={"owner_target": "oprm1"})], "Methadone", "R", "OPRM1")
+
+
+def test_benchmark_reports_target_aware_metrics_next_to_the_old_one():
+    qs = [q for q in get_benchmark_queries() if q.compound in ("Amisulpride", "Methadone")]
+    out = BenchmarkRunner(queries=qs).run_benchmark()
+    v2 = out["metrics"]["chiralgraph_rag_compound_filter"]
+    assert v2["hallucination_rate"]["count"] == 0                          # unchanged old metric
+    assert v2["target_mismatch_rate"]["count"] == 4                        # the four amisulpride queries
+    assert v2["target_aware_hallucination_rate"]["count"] == 4
+    methadone = [r for r in out["detailed_case_results_compound_filter"] if r["compound"] == "Methadone"]
+    assert methadone and not any(r["chiralgraph_rag_target_mismatch"] for r in methadone)
+    assert "target_aware_definitions" in out

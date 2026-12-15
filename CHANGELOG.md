@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - target-aware hallucination metric
+
+### Added
+- `target_mismatch_rate` and `target_aware_hallucination_rate` in the benchmark, next to the existing hallucination rows (unchanged). A value for the right compound and the right isomer that was measured at a different target than the one asked about is now counted (`AffinityClaim.owner_target`, `wrong_target_claims`, `is_target_mismatched`, `is_target_aware_hallucinated` in `metrics.py`). A claim with no recorded gene is never counted; racemate chunks are not counted either.
+- Result on the 27-query set: v2 5/27 (the four amisulpride queries, where a D2 question also receives the 5-HT7 value and the reverse, plus the citalopram serotonin-transporter query, which also receives escitalopram's hERG IC50); v1 4/27 (amisulpride only; v1's top-4 is full of other drugs' chunks, so it does not retrieve the citalopram hERG chunk); naive 4/27. Each flagged case was checked by hand. v2 scoring worse than v1 here is the same crowding artifact as the strict discrimination row.
+- Three tests (the wrong-target case the old definition cannot see, unknown target not counted and case-insensitive genes, and the metric on a real two-drug benchmark run). The suite is 56 tests.
+
 ## [Unreleased] - ibuprofen added after a wider literature search
 
 ### Added

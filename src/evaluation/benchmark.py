@@ -33,6 +33,8 @@ from .metrics import (
     chunk_claims,
     is_hallucinated,
     is_isomer_hallucinated,
+    is_target_aware_hallucinated,
+    is_target_mismatched,
     naive_affinity_answer,
     parse_report_affinity,
     score_retrieval,
@@ -53,6 +55,8 @@ class EvaluationResult(BaseModel):
     naive_rag_discriminated_if_flagged: bool
     naive_rag_hallucinated: bool
     naive_rag_isomer_hallucinated: bool
+    naive_rag_target_mismatch: bool
+    naive_rag_target_aware_hallucinated: bool
     naive_rag_affinity_correct: bool
     naive_rag_retrieval: Dict[str, float]
     # ChiralGraph-RAG
@@ -61,6 +65,8 @@ class EvaluationResult(BaseModel):
     chiralgraph_rag_discriminated_if_flagged: bool
     chiralgraph_rag_hallucinated: bool
     chiralgraph_rag_isomer_hallucinated: bool
+    chiralgraph_rag_target_mismatch: bool
+    chiralgraph_rag_target_aware_hallucinated: bool
     chiralgraph_affinity_matched: bool
     chiralgraph_liability_correct: Optional[bool] = None
     chiralgraph_rag_retrieval: Dict[str, float]
@@ -91,6 +97,7 @@ def report_claims(report: SARReport, q: BenchmarkQuery) -> List[AffinityClaim]:
         claims.append(AffinityClaim(
             kind=kind, value_nm=value, owner_chirality=owner,
             owner_compound=report.compound_name, source="report:row",
+            owner_target=row.get("target_gene"),
         ))
     return claims
 
@@ -141,6 +148,8 @@ def score_chiral(
         "retrieval": retrieval,
         "hallucinated": hallucinated,
         "isomer_hallucinated": is_isomer_hallucinated(claims, q.compound, q.target_chirality),
+        "target_mismatch": is_target_mismatched(claims, q.compound, q.target_chirality, q.target_gene),
+        "target_aware_hallucinated": is_target_aware_hallucinated(claims, q.compound, q.target_chirality, q.target_gene),
         "affinity_matched": matched,
         "reported_nm": reported,
         "liability_correct": liability,
@@ -159,6 +168,8 @@ def score_naive(
         "retrieval": retrieval,
         "hallucinated": is_hallucinated(claims, q.compound, q.target_chirality),
         "isomer_hallucinated": is_isomer_hallucinated(claims, q.compound, q.target_chirality),
+        "target_mismatch": is_target_mismatched(claims, q.compound, q.target_chirality, q.target_gene),
+        "target_aware_hallucinated": is_target_aware_hallucinated(claims, q.compound, q.target_chirality, q.target_gene),
         "affinity_correct": answer is not None and within_tolerance(answer.value_nm, q.ground_truth_affinity_nm),
         "reported_nm": answer.value_nm if answer else None,
     }
@@ -225,6 +236,8 @@ class BenchmarkRunner:
                 naive_rag_discriminated_if_flagged=n["retrieval"]["discriminated_if_flagged"],
                 naive_rag_hallucinated=n["hallucinated"],
                 naive_rag_isomer_hallucinated=n["isomer_hallucinated"],
+                naive_rag_target_mismatch=n["target_mismatch"],
+                naive_rag_target_aware_hallucinated=n["target_aware_hallucinated"],
                 naive_rag_affinity_correct=n["affinity_correct"],
                 naive_rag_retrieval=n["retrieval"],
                 chiralgraph_compound_resolved=chiral["compound_resolved"],
@@ -232,6 +245,8 @@ class BenchmarkRunner:
                 chiralgraph_rag_discriminated_if_flagged=chiral["retrieval"]["discriminated_if_flagged"],
                 chiralgraph_rag_hallucinated=chiral["hallucinated"],
                 chiralgraph_rag_isomer_hallucinated=chiral["isomer_hallucinated"],
+                chiralgraph_rag_target_mismatch=chiral["target_mismatch"],
+                chiralgraph_rag_target_aware_hallucinated=chiral["target_aware_hallucinated"],
                 chiralgraph_affinity_matched=chiral["affinity_matched"],
                 chiralgraph_liability_correct=chiral["liability_correct"],
                 chiralgraph_rag_retrieval=chiral["retrieval"],
@@ -269,6 +284,8 @@ class BenchmarkRunner:
             "discrimination_rate_racemate_flagged": rate(lambda r: r.naive_rag_discriminated_if_flagged),
             "hallucination_rate": rate(lambda r: r.naive_rag_hallucinated),
             "isomer_only_hallucination_rate": rate(lambda r: r.naive_rag_isomer_hallucinated),
+            "target_mismatch_rate": rate(lambda r: r.naive_rag_target_mismatch),
+            "target_aware_hallucination_rate": rate(lambda r: r.naive_rag_target_aware_hallucinated),
             "affinity_correct_rate": rate(lambda r: r.naive_rag_affinity_correct),
             "mean_precision_at_k": self._mean([r.naive_rag_retrieval["precision_at_k"] for r in results]),
             "mean_recall": self._mean([r.naive_rag_retrieval["recall"] for r in results]),
@@ -282,6 +299,8 @@ class BenchmarkRunner:
             "discrimination_rate_racemate_flagged": rate(lambda r: r.chiralgraph_rag_discriminated_if_flagged),
             "hallucination_rate": rate(lambda r: r.chiralgraph_rag_hallucinated),
             "isomer_only_hallucination_rate": rate(lambda r: r.chiralgraph_rag_isomer_hallucinated),
+            "target_mismatch_rate": rate(lambda r: r.chiralgraph_rag_target_mismatch),
+            "target_aware_hallucination_rate": rate(lambda r: r.chiralgraph_rag_target_aware_hallucinated),
             "affinity_correct_rate": rate(lambda r: r.chiralgraph_affinity_matched),
             "mean_precision_at_k": self._mean([r.chiralgraph_rag_retrieval["precision_at_k"] for r in results]),
             "mean_recall": self._mean([r.chiralgraph_rag_retrieval["recall"] for r in results]),
@@ -325,6 +344,17 @@ class BenchmarkRunner:
                 "belongs to a different isomer or a different compound. The isomer_only variant counts "
                 "only values from the other isomer of the same compound."
             ),
+            "target_aware_definitions": {
+                "target_mismatch_rate": (
+                    "The evidence contains a value for the right compound and the right isomer that was measured "
+                    "at a different target than the one the question asks about (the query's ground-truth gene). "
+                    "A claim with no gene recorded is never counted."
+                ),
+                "target_aware_hallucination_rate": (
+                    "The any-source hallucination definition above, plus the target mismatch case. Reported next "
+                    "to hallucination_rate, which is unchanged."
+                ),
+            },
             "discrimination_definitions": {
                 "stereoisomer_discrimination_rate": (
                     "Strict. The target isomer's evidence was retrieved and no same-compound evidence about the "
