@@ -533,6 +533,28 @@ function toggleConformerChirality() {
 }
 
 // --- Knowledge Graph Visualization ---
+// Eudismic ratio per target, computed from the graph data on the page: the larger affinity value divided by
+// the smaller one for every target measured on both enantiomers (same affinity type and unit only).
+// A lower Kd/Ki/IC50 means tighter binding, so the isomer with the smaller value is the stronger one.
+function eudismicBadgeText(data) {
+  const byGene = {};
+  (data.isomeric_profiles || []).forEach(p => {
+    p.target_bindings.forEach(b => {
+      const gene = b.target.gene_symbol || b.target.id;
+      (byGene[gene] = byGene[gene] || {})[p.isomer.chirality] = b.affinity;
+    });
+  });
+  const parts = [];
+  Object.entries(byGene).forEach(([gene, v]) => {
+    if (!v.R || !v.S) return;
+    if (v.R.affinity_type !== v.S.affinity_type || v.R.affinity_unit !== v.S.affinity_unit) return;
+    const r = Number(v.R.affinity_value), s = Number(v.S.affinity_value);
+    if (!(r > 0) || !(s > 0)) return;
+    parts.push(`${gene} ${(Math.max(r, s) / Math.min(r, s)).toFixed(1)}:1 (${s < r ? 'S' : 'R'} stronger)`);
+  });
+  return parts.length ? `Eudismic Ratio: ${parts.join('; ')}` : 'Eudismic Ratio: not available';
+}
+
 async function renderKnowledgeGraph(drugName) {
   const container = document.getElementById('graph-svg-container');
   const details = document.getElementById('kg-details-content');
@@ -544,6 +566,8 @@ async function renderKnowledgeGraph(drugName) {
     const data = await res.json();
 
     document.getElementById('kg-drug-badge').textContent = `${drugName} Subgraph`;
+    const disparityBadge = document.getElementById('kg-disparity-badge');
+    if (disparityBadge) disparityBadge.textContent = eudismicBadgeText(data);
     
     // Draw SVG Subgraph
     drawSVGGraph(container, data);
@@ -720,6 +744,8 @@ async function executeBenchmark() {
       ['Isomer discrimination (racemate chunks labelled)', frac(naive.discrimination_rate_racemate_flagged), frac(v1.discrimination_rate_racemate_flagged), frac(v2.discrimination_rate_racemate_flagged)],
       ['Isomer-conflation hallucination', frac(naive.isomer_only_hallucination_rate), frac(v1.isomer_only_hallucination_rate), frac(v2.isomer_only_hallucination_rate)],
       ['Any-source hallucination', frac(naive.hallucination_rate), frac(v1.hallucination_rate), frac(v2.hallucination_rate)],
+      ['Wrong-target value (right drug and isomer, other target)', frac(naive.target_mismatch_rate), frac(v1.target_mismatch_rate), frac(v2.target_mismatch_rate)],
+      ['Target-aware hallucination', frac(naive.target_aware_hallucination_rate), frac(v1.target_aware_hallucination_rate), frac(v2.target_aware_hallucination_rate)],
       ['Affinity correct (within 5%)', frac(naive.affinity_correct_rate), frac(v1.affinity_correct_rate), frac(v2.affinity_correct_rate)],
       ['Mean precision@k', naive.mean_precision_at_k, v1.mean_precision_at_k, v2.mean_precision_at_k],
       ['Mean recall', naive.mean_recall, v1.mean_recall, v2.mean_recall],
@@ -749,7 +775,7 @@ async function executeBenchmark() {
         <td>${isolated(r.chiralgraph_rag_discriminated, r.chiralgraph_rag_discriminated_if_flagged)}</td>
         <td>${isolated(r2.chiralgraph_rag_discriminated, r2.chiralgraph_rag_discriminated_if_flagged)}</td>
         <td>${r2.chiralgraph_affinity_matched ? '<span class="badge badge-brick">Within tolerance</span>' : '<span class="badge badge-amber">Mismatch</span>'}</td>
-        <td>${r2.chiralgraph_rag_hallucinated ? '<span class="badge badge-amber">Foreign evidence</span>' : '<span class="badge badge-green">Clean</span>'}</td>
+        <td>${r2.chiralgraph_rag_hallucinated ? '<span class="badge badge-amber">Foreign evidence</span>' : (r2.chiralgraph_rag_target_mismatch ? '<span class="badge badge-amber">Other target</span>' : '<span class="badge badge-green">Clean</span>')}</td>
       </tr>`;
     }).join('');
   } catch (err) {

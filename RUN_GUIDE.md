@@ -274,6 +274,8 @@ Open **[http://localhost:8000](http://localhost:8000)** in your browser. The das
   * **Isomer discrimination, racemate chunks labelled:** 27/27 (v1 and v2) vs. 1/27 (Naive)
   * **Isomer-conflation hallucination:** 0/27 (v1 and v2) vs. 25/27 (Naive)
   * **Any-source hallucination (also counts values from other compounds):** 27/27 (v1), 0/27 (v2) vs. 27/27 (Naive)
+  * **Wrong-target value (right drug and isomer, measured at a different target than asked):** 4/27 (Naive), 4/27 (v1), 5/27 (v2). The five v2 cases are the four amisulpride queries and the citalopram serotonin-transporter query; they show as "Other target" in the per-query table. v2 scores higher because it retrieves more of the right drug's chunks (v1's top-4 is full of other drugs), not because it is worse.
+  * **Target-aware hallucination (any-source plus wrong-target):** 27/27 (Naive), 27/27 (v1), 5/27 (v2)
   * **Target-isomer affinity correct (within 5%):** 27/27 (v1 and v2) vs. 19/27 (Naive)
   * The benchmark measures retrieval isolation on a curated corpus, not clinical safety.
 
