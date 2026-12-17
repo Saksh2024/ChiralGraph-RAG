@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased] - docs refresh
+
+### Changed
+- The pasted pytest transcripts in README, RUN_GUIDE and PROJECT_REPORT are the output of a fresh run: 56 passed in 2:37 (they showed the old 52-test run). The test count was updated everywhere else it was quoted (README badge, intro lines, file-tree comment). PROJECT_REPORT no longer says the suite runs "well under a minute".
+- `KNOWLEDGEBASE.md`: the Verapamil row is rewritten from one primary source (Mori 2001, PMID 11456122, conscious rabbits): the (S)-enantiomer was about 20 times more potent than (R) at prolonging the PR interval, and the racemate's effect was the sum of both. The earlier textbook wording (L-type channel potency, negative inotropy) was dropped because that paper does not report it. The row is not part of the benchmark and the effect is an in vivo rabbit ECG measure, not a binding constant.
+
 ## [Unreleased] - UI click-through fixes
 
 ### Fixed
